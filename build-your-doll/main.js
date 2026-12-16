@@ -193,7 +193,7 @@ function buildHead(v, tone) {
   };
 }
 
-function buildUpper(v, tone) {
+function buildUpper(v, tone, hipsVariant) {
   const torso = smoothClosed([
     [CX - 17, 130], [CX - v.shoulder * 0.72, 140], [CX - v.shoulder, 152],
     [CX - 64, 196], [CX - 60, 226], [CX + 60, 226], [CX + 64, 196],
@@ -204,26 +204,29 @@ function buildUpper(v, tone) {
   for (const sign of [-1, 1]) {
     const s = v.shoulder;
     const a = v.arm;
+    // Extra outward angle so hands never touch the hips, even Wide + Slim.
+    const handInner = s - a * 0.45 + 22 - 13;
+    const clear = Math.max(0, hipsVariant.w + 5 - handInner);
     // Arms angled slightly away from the torso, gap widening toward the hands.
     arms.push(smoothClosed([
       [CX + sign * (s - 8), 140],
       [CX + sign * (s + a * 0.55 + 6), 188],
-      [CX + sign * (s + a * 0.38 + 12), 282],
-      [CX + sign * (s + 21), 392],
-      [CX + sign * (s - a * 1.05 + 15), 396],
-      [CX + sign * (s - a * 0.82 + 12), 288],
+      [CX + sign * (s + a * 0.38 + 12 + clear * 0.65), 282],
+      [CX + sign * (s + 21 + clear), 392],
+      [CX + sign * (s - a * 1.05 + 15 + clear), 396],
+      [CX + sign * (s - a * 0.82 + 12 + clear * 0.65), 288],
       [CX + sign * (s - a * 0.95 + 6), 196],
       [CX + sign * 58, 166],
     ]));
     hands.push(ellipse(
-      CX + sign * (s - a * 0.45 + 22), 424, 13, 27,
+      CX + sign * (s - a * 0.45 + 22 + clear), 424, 13, 27,
       `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.6" `
-      + `transform="rotate(${sign * 5} ${CX + sign * (s - a * 0.45 + 22)} 424)"`,
+      + `transform="rotate(${sign * 5} ${CX + sign * (s - a * 0.45 + 22 + clear)} 424)"`,
     ));
     hands.push(ellipse(
-      CX + sign * (s - a * 0.45 + 11), 414, 5, 13,
+      CX + sign * (s - a * 0.45 + 11 + clear), 414, 5, 13,
       `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.4" `
-      + `transform="rotate(${sign * 24} ${CX + sign * (s - a * 0.45 + 11)} 414)"`,
+      + `transform="rotate(${sign * 24} ${CX + sign * (s - a * 0.45 + 11 + clear)} 414)"`,
     ));
   }
   const collarbones = `
@@ -295,13 +298,17 @@ function buildHips(v, tone, legsVariant) {
   };
 }
 
-function buildLegs(v, tone) {
+function buildLegs(v, tone, hipsVariant) {
   const legs = [];
   const feet = [];
   for (const sign of [-1, 1]) {
     const c = CX + sign * v.stance;
+    // Leg shape reaches the top of the hips: outer edge follows the hip
+    // contour down into the thigh, top edge slopes to the crotch.
+    const topOuter = Math.max(v.stance + v.thigh, hipsVariant.w - 2);
     legs.push(smoothClosed([
-      [c + sign * v.thigh, 472],
+      [CX + sign * topOuter, 394],
+      [CX + sign * (hipsVariant.w - 4), 468],
       [c + sign * v.thigh * 1.03, 556],
       [c + sign * v.calf * 1.18, 622],
       [c + sign * v.calf, 676],
@@ -310,7 +317,7 @@ function buildLegs(v, tone) {
       [c - sign * v.calf * 0.9, 672],
       [c - sign * v.calf * 1.05, 620],
       [c - sign * v.thigh * 0.84, 548],
-      [CX + sign * 4, 496],
+      [CX + sign * 5, 482],
     ]));
     feet.push(ellipse(
       c + sign * 3, 740, 21, 11,
@@ -328,17 +335,17 @@ function buildLegs(v, tone) {
     body: `
       ${legs.map((d) => `<path d="${d}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>`).join('')}
       ${knees}${feet.join('')}`,
-    contourBox: { y0: 494, y1: 730, half: v.stance + v.thigh },
+    contourBox: { y0: 400, y1: 730, half: Math.max(v.stance + v.thigh, hipsVariant.w - 2) },
   };
 }
 
 const BUILDERS = {
   head: (v, tone) => buildHead(v, tone),
-  upper: (v, tone) => buildUpper(v, tone),
+  upper: (v, tone) => buildUpper(v, tone, SECTIONS[4].variants[state.hips]),
   bust: (v, tone) => buildBust(v, tone),
   belly: (v, tone) => buildBelly(v, tone),
   hips: (v, tone) => buildHips(v, tone, SECTIONS[5].variants[state.legs]),
-  legs: (v, tone) => buildLegs(v, tone),
+  legs: (v, tone) => buildLegs(v, tone, SECTIONS[4].variants[state.hips]),
 };
 
 // --- Side-profile builders (facing right, front = +x) -----------------------
@@ -501,7 +508,8 @@ const SIDE_BUILDERS = {
 };
 
 // Draw order: legs first, head last, so overlaps layer naturally.
-const DRAW_ORDER = ['legs', 'hips', 'belly', 'bust', 'upper', 'head'];
+const DRAW_ORDER = ['hips', 'legs', 'belly', 'bust', 'upper', 'head'];
+const DRAW_ORDER_SIDE = ['legs', 'hips', 'belly', 'bust', 'upper', 'head'];
 
 /** Wireframe-style contour lines clipped inside a section's shapes. */
 function contours(sectionId, box, tone) {
@@ -572,7 +580,7 @@ function render() {
     <line x1="${seamCx - seamHalf}" y1="${y}" x2="${seamCx + seamHalf}" y2="${y}"
       stroke="rgba(238,241,248,0.16)" stroke-width="1" stroke-dasharray="3 6"/>`).join('');
 
-  const body = DRAW_ORDER.map((id) => `
+  const body = (state.view === 'side' ? DRAW_ORDER_SIDE : DRAW_ORDER).map((id) => `
     <g fill-opacity="${fillOpacity}">${built[id].body}</g>
     ${contours(id, built[id].contourBox, tone)}`).join('');
 
