@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>360° Model Viewer — web-animations-playground</title>
+  <meta name="description" content="A Three.js page for presenting 3D models with full 360-degree orbit controls.">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="app">
+    <canvas id="scene" aria-label="3D model viewport"></canvas>
+
+    <section class="panel" aria-label="Viewer controls">
+      <h1>360° Model Viewer</h1>
+      <p id="status" role="status">Demo model — drop a <code>.glb</code> / <code>.gltf</code> file anywhere, or open one below.</p>
+      <div class="controls">
+        <label class="button" for="file-input">Open model…</label>
+        <input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>
+        <button id="toggle-rotate" type="button" aria-pressed="true">Auto-rotate</button>
+        <button id="reset-view" type="button">Reset view</button>
+        <button id="toggle-wireframe" type="button" aria-pressed="false">Wireframe</button>
+        <button id="toggle-theme" type="button" aria-pressed="false">Light background</button>
+        <button id="snapshot" type="button">Save PNG</button>
+        <button id="fullscreen" type="button">Fullscreen</button>
+      </div>
+      <p class="hint">Drag to orbit · scroll / pinch to zoom · right-drag to pan · <kbd>R</kbd> resets the view</p>
+    </section>
+
+    <div id="drop-overlay" hidden>Drop the model to load it</div>
+    <noscript><p class="noscript">This page needs JavaScript (and WebGL) to render models.</p></noscript>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
