@@ -289,7 +289,7 @@ function buildHips(v, tone, legsVariant) {
   // Keep the hip silhouette flush with the leg tops so no skin flap
   // peeks out beside the briefs where hips meet legs.
   const flush = Math.max(legsVariant.stance + legsVariant.thigh, v.w - 2) + 1;
-  const shape = sectionPath(390, 486, 51, Math.min(v.w, flush), bottom, 0.48);
+  const shape = sectionPath(390, 472, 51, Math.min(v.w, flush), bottom - 4, 0.48);
   const briefs = `
     <path d="${smoothClosed([
       [CX - v.w + 6, 408], [CX - 34, 400], [CX + 34, 400], [CX + v.w - 6, 408],
@@ -312,8 +312,8 @@ function buildLegs(v, tone, hipsVariant) {
     // contour down into the thigh, top edge slopes to the crotch.
     const topOuter = Math.max(v.stance + v.thigh, hipsVariant.w - 2);
     legs.push(smoothClosed([
-      [CX + sign * (topOuter - 12), 392],
-      [CX + sign * topOuter, 410],
+      [CX + sign * (topOuter - 18), 406],
+      [CX + sign * topOuter, 434],
       [CX + sign * (hipsVariant.w - 4), 468],
       [c + sign * v.thigh * 1.03, 556],
       [c + sign * v.calf * 1.18, 622],
@@ -337,9 +337,9 @@ function buildLegs(v, tone, hipsVariant) {
   const briefs = `
     <path d="${smoothClosed([
       [CX - hipsVariant.w + 6, 408], [CX - 34, 400], [CX + 34, 400],
-      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 12, 456],
-      [CX + 30, 480], [CX, 472], [CX - 30, 480],
-      [CX - hipsVariant.w + 12, 456],
+      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 9, 460],
+      [CX + 32, 486], [CX, 478], [CX - 32, 486],
+      [CX - hipsVariant.w + 9, 460],
     ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   const knees = [-1, 1].map((sign) => ellipse(
     CX + sign * v.stance, 624, v.calf * 0.72, 12,
