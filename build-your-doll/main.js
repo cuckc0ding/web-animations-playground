@@ -379,15 +379,16 @@ function buildHeadSide(v, tone) {
 }
 
 function buildUpperSide(v, tone) {
-  const depth = 44 + (v.shoulder - 76) * 0.5;
+  const depth = 58 + (v.shoulder - 76) * 0.5;
   const torso = smoothClosed([
     [283, 138], [292, 182], [289, 226], [289 - depth, 226],
     [289 - depth - 2, 178], [258, 140],
   ]);
   const a = v.arm;
   const arm = smoothClosed([
-    [252, 146], [252 + a * 1.15, 158], [258 + a * 0.95, 282],
-    [264 + a * 0.55, 394], [252 + a * 0.1, 398], [246, 286], [240, 180],
+    [250, 146], [252 + a * 1.15, 158], [256 + a * 0.95, 262],
+    [262 + a * 0.8, 300], [266 + a * 0.55, 394], [254 + a * 0.1, 398],
+    [248, 306], [244, 272], [238, 180],
   ]);
   const hand = ellipse(262 + a * 0.32, 424, 12, 27,
     `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.6"`);
@@ -398,7 +399,12 @@ function buildUpperSide(v, tone) {
       <path d="${arm}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>
       ${ellipse(258, 162, a * 0.95, a * 0.95,
         `fill="none" stroke="${tone.line}" stroke-width="1.4" opacity="0.6"`)}
-      ${hand}`,
+      ${hand}
+      <g fill="none" stroke="${tone.line}" stroke-width="1.3" stroke-linecap="round" opacity="0.7">
+        <path d="M ${256 + a * 0.32} 436 L ${256 + a * 0.32} 448"/>
+        <path d="M ${263 + a * 0.32} 438 L ${263 + a * 0.32} 450"/>
+        <path d="M ${270 + a * 0.32} 436 L ${270 + a * 0.32} 447"/>
+      </g>`,
     contourBox: { y0: 142, y1: 396, half: 34, cx: 264 },
   };
 }
@@ -407,11 +413,11 @@ function buildBustSide(v, tone) {
   const apex = 289 + v.lift * 36;
   const shape = smoothClosed([
     [289, 226], [apex - 12, 240], [apex, 262], [apex - 16, 288],
-    [283, 300], [238, 300], [238, 226],
+    [283, 300], [230, 300], [230, 226],
   ]);
   const bra = `<path d="${smoothClosed([
-    [292, 238], [apex - 4, 248], [apex + 2, 264], [apex - 12, 290],
-    [284, 296], [252, 292], [250, 244],
+    [290, 232], [apex - 4, 244], [apex + 2, 264], [apex - 12, 290],
+    [284, 296], [244, 292], [242, 240],
   ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   return {
     clip: [shape],
@@ -424,7 +430,7 @@ function buildBellySide(v, tone) {
   const front = 283 + (v.w - 53) * 0.95;
   const shape = smoothClosed([
     [283, 300], [front, 336], [front - 4, 368], [279, 390],
-    [246, 390], [240, 344], [238, 300],
+    [240, 390], [232, 344], [230, 300],
   ]);
   const abs = v.abs ? `
     <g fill="none" stroke="${tone.line}" stroke-width="1.8" stroke-linecap="round" opacity="0.75">
@@ -442,10 +448,10 @@ function buildBellySide(v, tone) {
 }
 
 function buildHipsSide(v, tone) {
-  const butt = 240 - (v.w - 68) * 0.85;
+  const butt = 234 - (v.w - 68) * 0.85;
   const shape = smoothClosed([
     [279, 390], [284, 428], [276, 486], [252, 486],
-    [butt + 6, 462], [butt, 434], [246, 402],
+    [butt + 6, 462], [butt, 434], [240, 402],
   ]);
   const briefs = `<path d="${smoothClosed([
     [282, 406], [286, 432], [278, 470], [258, 478],
@@ -598,6 +604,9 @@ function render() {
   });
   document.getElementById('toggle-wireframe')
     .setAttribute('aria-pressed', String(state.wireframe));
+  document.getElementById('doll').setAttribute('aria-label',
+    `${state.view === 'side' ? 'Side-profile' : 'Front-view'} mannequin doll `
+    + 'with six interchangeable body sections');
   document.getElementById('view-front')
     .setAttribute('aria-pressed', String(state.view === 'front'));
   document.getElementById('view-side')
