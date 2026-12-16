@@ -59,7 +59,7 @@ const SECTIONS = [
     ],
   },
   {
-    id: 'legs', label: 'Legs', arrowY: 612,
+    id: 'legs', label: 'Legs', arrowY: 562,
     variants: [
       { name: 'Slim', thigh: 31, calf: 20, stance: 38 },
       { name: 'Athletic', thigh: 38, calf: 26, stance: 40 },
@@ -142,7 +142,7 @@ function ellipse(cx, cy, rx, ry, attrs) {
 
 function buildHead(v, tone) {
   const neck = smoothClosed([
-    [CX - 17, 104], [CX - 16, 150], [CX + 16, 150], [CX + 17, 104],
+    [CX - 14, 112], [CX - 16, 150], [CX + 16, 150], [CX + 14, 112],
   ]);
   const face = smoothClosed([
     [CX, 26], [CX - v.w * 0.82, 38], [CX - v.w, 66], [CX - v.w * 0.9, 94],
@@ -207,21 +207,21 @@ function buildUpper(v, tone) {
       [CX + sign * (s - 8), 140],
       [CX + sign * (s + a * 0.55), 188],
       [CX + sign * (s + a * 0.38), 282],
-      [CX + sign * (s - 1), 392],
-      [CX + sign * (s - a * 1.25), 396],
+      [CX + sign * (s + 5), 392],
+      [CX + sign * (s - a * 1.05), 396],
       [CX + sign * (s - a * 0.82), 288],
       [CX + sign * (s - a * 0.95), 196],
       [CX + sign * 56, 166],
     ]));
     hands.push(ellipse(
-      CX + sign * (s - a * 0.62), 424, 13, 27,
+      CX + sign * (s - a * 0.45 + 7), 424, 13, 27,
       `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.6" `
-      + `transform="rotate(${sign * 5} ${CX + sign * (s - a * 0.62)} 424)"`,
+      + `transform="rotate(${sign * 5} ${CX + sign * (s - a * 0.45 + 7)} 424)"`,
     ));
     hands.push(ellipse(
-      CX + sign * (s - a * 0.62 - 11), 414, 5, 13,
+      CX + sign * (s - a * 0.45 - 4), 414, 5, 13,
       `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.4" `
-      + `transform="rotate(${sign * 24} ${CX + sign * (s - a * 0.62 - 11)} 414)"`,
+      + `transform="rotate(${sign * 24} ${CX + sign * (s - a * 0.45 - 4)} 414)"`,
     ));
   }
   const collarbones = `
@@ -299,7 +299,7 @@ function buildLegs(v, tone) {
   for (const sign of [-1, 1]) {
     const c = CX + sign * v.stance;
     legs.push(smoothClosed([
-      [c + sign * v.thigh, 490],
+      [c + sign * v.thigh, 472],
       [c + sign * v.thigh * 1.03, 556],
       [c + sign * v.calf * 1.18, 622],
       [c + sign * v.calf, 676],
@@ -308,7 +308,7 @@ function buildLegs(v, tone) {
       [c - sign * v.calf * 0.9, 672],
       [c - sign * v.calf * 1.05, 620],
       [c - sign * v.thigh * 0.84, 548],
-      [CX + sign * 4, 508],
+      [CX + sign * 4, 496],
     ]));
     feet.push(ellipse(
       c + sign * 3, 740, 21, 11,
