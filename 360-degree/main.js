@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildFemaleFigure } from './female-figure.js?v=4';
+import { buildFemaleFigure } from './female-figure.js?v=5';
 
 const canvas = document.getElementById('scene');
 const statusEl = document.getElementById('status');
@@ -38,6 +38,7 @@ keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.bias = -0.0002;
 scene.add(keyLight);
+scene.add(keyLight.target);
 scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a2f3d, 0.5));
 
 // Ground: soft shadow catcher plus a faint grid, repositioned under each model.
@@ -143,16 +144,18 @@ function frameModel(object) {
   const box = computeBox(object);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  object.position.sub(center);
-  ground.position.y = -size.y / 2;
+  ground.position.set(center.x, box.min.y, center.z);
 
   const radius = Math.max(size.x, size.y, size.z) / 2 || 1;
   const distance = (radius / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.45;
-  camera.position.copy(HOME_POSITION).normalize().multiplyScalar(distance);
+  camera.position.copy(center)
+    .addScaledVector(HOME_POSITION.clone().normalize(), distance);
   camera.near = distance / 100;
   camera.far = distance * 100;
   camera.updateProjectionMatrix();
-  controls.target.set(0, 0, 0);
+  controls.target.copy(center);
+  keyLight.target.position.copy(center);
+  keyLight.target.updateMatrixWorld();
   controls.minDistance = radius * 0.4;
   controls.maxDistance = distance * 6;
   controls.update();
@@ -170,6 +173,18 @@ function present(object, label) {
     if (node.isMesh) {
       node.castShadow = true;
       node.receiveShadow = true;
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of materials) {
+        if (material?.transparent) {
+          // glTF exports hair/clothes as alpha-blended; in WebGL that sorts
+          // badly (hair veils the face, clothes tear). Alpha-test cutout
+          // renders the same textures correctly.
+          material.transparent = false;
+          material.alphaTest = 0.45;
+          material.depthWrite = true;
+          if (!/bob|hair/i.test(material.name)) material.side = THREE.FrontSide;
+        }
+      }
     }
   });
   applyWireframe(object);
@@ -358,7 +373,7 @@ async function fetchFigureGlb() {
     const magic = new TextDecoder().decode(buffer.slice(0, 4));
     if (magic === 'glTF') return buffer;
   }
-  const encoded = await (await fetch('models/female-figure.glb.b64?v=4')).text();
+  const encoded = await (await fetch('models/female-figure.glb.b64?v=5')).text();
   const binary = atob(encoded.replace(/\s/g, ''));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
