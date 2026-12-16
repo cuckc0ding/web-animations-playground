@@ -208,7 +208,7 @@ function buildUpper(v, tone, hipsVariant) {
     // Innermost point is the thumb (center +11, rotated extent ~7), not the
     // main hand ellipse — measure clearance from the thumb.
     const handInner = s - a * 0.45 + 11 - 7;
-    const clear = Math.max(0, hipsVariant.w + 12 - handInner);
+    const clear = Math.max(0, hipsVariant.w + 5 - handInner);
     // Arms angled slightly away from the torso, gap widening toward the hands.
     arms.push(smoothClosed([
       [CX + sign * (s - 8), 140],
