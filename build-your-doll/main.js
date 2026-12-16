@@ -337,9 +337,9 @@ function buildLegs(v, tone, hipsVariant) {
   const briefs = `
     <path d="${smoothClosed([
       [CX - hipsVariant.w + 6, 408], [CX - 34, 400], [CX + 34, 400],
-      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 9, 460],
+      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 2, 462],
       [CX + 32, 486], [CX, 478], [CX - 32, 486],
-      [CX - hipsVariant.w + 9, 460],
+      [CX - hipsVariant.w + 2, 462],
     ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   const knees = [-1, 1].map((sign) => ellipse(
     CX + sign * v.stance, 624, v.calf * 0.72, 12,
