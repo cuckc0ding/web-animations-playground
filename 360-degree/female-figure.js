@@ -25,7 +25,6 @@ const HAIR = new THREE.MeshStandardMaterial({
   metalness: 0.05,
 });
 
-const smoothstep = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /** Interpolate a station list (sorted by `at`) at position `at`. */
@@ -37,10 +36,23 @@ function sampleStations(stations, at) {
   while (stations[i + 1].at < at) i += 1;
   const a = stations[i];
   const b = stations[i + 1];
-  const t = smoothstep((at - a.at) / (b.at - a.at));
+  const p0 = stations[i - 1] ?? a;
+  const p3 = stations[i + 2] ?? b;
+  const t = (at - a.at) / (b.at - a.at);
+  const t2 = t * t;
+  const t3 = t2 * t;
   const out = { at };
   for (const key of Object.keys(a)) {
-    if (key !== 'at') out[key] = lerp(a[key], b[key], t);
+    if (key === 'at') continue;
+    // Catmull-Rom spline through the stations: smooth profile derivatives,
+    // so the loft shows no contour banding at station heights.
+    out[key] = 0.5 * (
+      2 * a[key]
+      + (-p0[key] + b[key]) * t
+      + (2 * p0[key] - 5 * a[key] + 4 * b[key] - p3[key]) * t2
+      + (-p0[key] + 3 * a[key] - 3 * b[key] + p3[key]) * t3
+    );
+    if (key === 'rx' || key === 'rz') out[key] = Math.max(0.004, out[key]);
   }
   return out;
 }
@@ -159,8 +171,8 @@ function buildTorso() {
   // Widths from the front silhouette, depths from the side silhouette,
   // scaled to a 1.70 m figure (silhouette height 585 px ≈ 1.70 m).
   const stations = [
-    { at: 0.68, rx: 0.040, rz: 0.042, z: -0.004 }, // pelvis underside
-    { at: 0.74, rx: 0.092, rz: 0.068, z: -0.004 },
+    { at: 0.70, rx: 0.058, rz: 0.050, z: -0.004 }, // pelvis underside
+    { at: 0.76, rx: 0.104, rz: 0.074, z: -0.004 },
     { at: 0.80, rx: 0.126, rz: 0.086, z: -0.002 },
     { at: 0.87, rx: 0.147, rz: 0.097, z: 0.000 }, // lower hips
     { at: 0.94, rx: 0.151, rz: 0.100, z: 0.002 }, // hips, widest point
@@ -179,9 +191,9 @@ function buildTorso() {
 
   for (const sign of [-1, 1]) {
     // Breasts, buttocks and deltoids soften the loft into the silhouette.
-    group.add(ellipsoid(SKIN, [0.060, 0.066, 0.052], [sign * 0.061, 1.238, 0.068]));
+    group.add(ellipsoid(SKIN, [0.052, 0.060, 0.044], [sign * 0.060, 1.234, 0.060]));
     group.add(ellipsoid(SKIN, [0.074, 0.082, 0.058], [sign * 0.068, 0.905, -0.058]));
-    group.add(ellipsoid(SKIN, [0.052, 0.066, 0.056], [sign * 0.148, 1.405, 0.000]));
+    group.add(ellipsoid(SKIN, [0.054, 0.068, 0.057], [sign * 0.143, 1.402, 0.000]));
   }
   return group;
 }
@@ -191,12 +203,12 @@ function buildHead() {
 
   // Neck and head.
   group.add(new THREE.Mesh(loftY([
-    { at: 1.44, rx: 0.046, rz: 0.046, z: 0.004 },
-    { at: 1.52, rx: 0.040, rz: 0.042, z: 0.006 },
-    { at: 1.54, rx: 0.044, rz: 0.046, z: 0.008 },
+    { at: 1.44, rx: 0.042, rz: 0.043, z: 0.004 },
+    { at: 1.52, rx: 0.036, rz: 0.038, z: 0.006 },
+    { at: 1.54, rx: 0.040, rz: 0.042, z: 0.008 },
   ], 24, 36), SKIN));
   group.add(ellipsoid(SKIN, [0.080, 0.100, 0.089], [0, 1.588, 0.006])); // cranium / face
-  group.add(ellipsoid(SKIN, [0.058, 0.060, 0.062], [0, 1.518, 0.022])); // jaw / chin
+  group.add(ellipsoid(SKIN, [0.056, 0.058, 0.060], [0, 1.528, 0.020])); // jaw / chin
   group.add(ellipsoid(SKIN, [0.013, 0.022, 0.020], [0, 1.572, 0.092])); // nose
   for (const sign of [-1, 1]) {
     group.add(ellipsoid(SKIN, [0.010, 0.020, 0.016], [sign * 0.080, 1.582, 0.002])); // ears
@@ -204,10 +216,10 @@ function buildHead() {
 
   // Bob haircut from the reference: crown mass set back from the face,
   // side panels falling to jaw level, and a back panel.
-  group.add(ellipsoid(HAIR, [0.096, 0.104, 0.101], [0, 1.610, -0.026]));
-  group.add(ellipsoid(HAIR, [0.094, 0.100, 0.055], [0, 1.558, -0.058]));
+  group.add(ellipsoid(HAIR, [0.092, 0.104, 0.100], [0, 1.610, -0.026]));
+  group.add(ellipsoid(HAIR, [0.090, 0.100, 0.055], [0, 1.558, -0.058]));
   for (const sign of [-1, 1]) {
-    group.add(ellipsoid(HAIR, [0.030, 0.092, 0.072], [sign * 0.086, 1.562, -0.012]));
+    group.add(ellipsoid(HAIR, [0.020, 0.090, 0.066], [sign * 0.083, 1.564, -0.012]));
   }
   return group;
 }
@@ -225,7 +237,7 @@ function buildArm(sign) {
   group.add(new THREE.Mesh(loftPath(stations), SKIN));
 
   // Hand: flattened palm/fingers mass plus a thumb, as in the silhouette.
-  group.add(ellipsoid(SKIN, [0.031, 0.082, 0.015], [sign * 0.208, 0.782, 0.018]));
+  group.add(ellipsoid(SKIN, [0.029, 0.076, 0.014], [sign * 0.208, 0.786, 0.018]));
   group.add(ellipsoid(
     SKIN, [0.011, 0.038, 0.012], [sign * 0.184, 0.812, 0.030], [0.3, 0, sign * 0.5],
   ));
@@ -247,7 +259,7 @@ function buildLeg(sign) {
   group.add(new THREE.Mesh(loftPath(stations), SKIN));
 
   // Foot pointing forward (+Z), heel under the ankle.
-  group.add(ellipsoid(SKIN, [0.042, 0.027, 0.118], [sign * 0.072, 0.028, 0.052]));
+  group.add(ellipsoid(SKIN, [0.038, 0.026, 0.106], [sign * 0.072, 0.027, 0.046]));
   group.add(ellipsoid(SKIN, [0.038, 0.034, 0.045], [sign * 0.072, 0.045, -0.018]));
   return group;
 }
