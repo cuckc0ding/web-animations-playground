@@ -208,7 +208,7 @@ function buildUpper(v, tone, hipsVariant) {
     // Innermost point is the thumb (center +11, rotated extent ~7), not the
     // main hand ellipse — measure clearance from the thumb.
     const handInner = s - a * 0.45 + 11 - 7;
-    const clear = Math.max(0, hipsVariant.w + 5 - handInner);
+    const clear = Math.max(0, hipsVariant.w + 12 - handInner);
     // Arms angled slightly away from the torso, gap widening toward the hands.
     arms.push(smoothClosed([
       [CX + sign * (s - 8), 140],
@@ -285,8 +285,11 @@ function buildBelly(v, tone) {
 }
 
 function buildHips(v, tone, legsVariant) {
-  const bottom = legsVariant.stance + legsVariant.thigh - 5;
-  const shape = sectionPath(390, 486, 51, v.w, bottom, 0.48);
+  const bottom = legsVariant.stance + legsVariant.thigh - 2;
+  // Keep the hip silhouette flush with the leg tops so no skin flap
+  // peeks out beside the briefs where hips meet legs.
+  const flush = Math.max(legsVariant.stance + legsVariant.thigh, v.w - 2) + 1;
+  const shape = sectionPath(390, 486, 51, Math.min(v.w, flush), bottom, 0.48);
   const briefs = `
     <path d="${smoothClosed([
       [CX - v.w + 6, 408], [CX - 34, 400], [CX + 34, 400], [CX + v.w - 6, 408],
@@ -309,7 +312,8 @@ function buildLegs(v, tone, hipsVariant) {
     // contour down into the thigh, top edge slopes to the crotch.
     const topOuter = Math.max(v.stance + v.thigh, hipsVariant.w - 2);
     legs.push(smoothClosed([
-      [CX + sign * topOuter, 394],
+      [CX + sign * (topOuter - 12), 392],
+      [CX + sign * topOuter, 410],
       [CX + sign * (hipsVariant.w - 4), 468],
       [c + sign * v.thigh * 1.03, 556],
       [c + sign * v.calf * 1.18, 622],
@@ -328,6 +332,15 @@ function buildLegs(v, tone, hipsVariant) {
     feet.push(`<path d="M ${c - 12} 744 Q ${c + 3} 750 ${c + 18} 744" fill="none"
       stroke="${tone.line}" stroke-width="1.4" stroke-linecap="round"/>`);
   }
+  // Briefs drawn over the leg tops so the garment edge, not a skin
+  // triangle, defines the hip-to-thigh transition.
+  const briefs = `
+    <path d="${smoothClosed([
+      [CX - hipsVariant.w + 6, 408], [CX - 34, 400], [CX + 34, 400],
+      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 12, 456],
+      [CX + 30, 480], [CX, 472], [CX - 30, 480],
+      [CX - hipsVariant.w + 12, 456],
+    ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   const knees = [-1, 1].map((sign) => ellipse(
     CX + sign * v.stance, 624, v.calf * 0.72, 12,
     `fill="none" stroke="${tone.line}" stroke-width="1.4" opacity="0.65"`,
@@ -336,7 +349,7 @@ function buildLegs(v, tone, hipsVariant) {
     clip: legs,
     body: `
       ${legs.map((d) => `<path d="${d}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>`).join('')}
-      ${knees}${feet.join('')}`,
+      ${briefs}${knees}${feet.join('')}`,
     contourBox: { y0: 400, y1: 730, half: Math.max(v.stance + v.thigh, hipsVariant.w - 2) },
   };
 }
