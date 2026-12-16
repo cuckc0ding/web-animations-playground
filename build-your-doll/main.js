@@ -289,7 +289,7 @@ function buildHips(v, tone, legsVariant) {
   // Keep the hip silhouette flush with the leg tops so no skin flap
   // peeks out beside the briefs where hips meet legs.
   const flush = Math.max(legsVariant.stance + legsVariant.thigh, v.w - 2) - 7;
-  const shape = sectionPath(390, 472, 51, Math.min(v.w, flush), bottom - 7, 0.48);
+  const shape = sectionPath(390, 452, 51, Math.min(v.w, flush), bottom - 12, 0.48);
   const briefs = `
     <path d="${smoothClosed([
       [CX - v.w + 6, 408], [CX - 34, 400], [CX + 34, 400], [CX + v.w - 6, 408],
@@ -337,9 +337,9 @@ function buildLegs(v, tone, hipsVariant) {
   const briefs = `
     <path d="${smoothClosed([
       [CX - hipsVariant.w + 6, 408], [CX - 34, 400], [CX + 34, 400],
-      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 2, 462],
+      [CX + hipsVariant.w - 6, 408], [CX + hipsVariant.w - 9, 460],
       [CX + 32, 486], [CX, 478], [CX - 32, 486],
-      [CX - hipsVariant.w + 2, 462],
+      [CX - hipsVariant.w + 9, 460],
     ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   const knees = [-1, 1].map((sign) => ellipse(
     CX + sign * v.stance, 624, v.calf * 0.72, 12,
