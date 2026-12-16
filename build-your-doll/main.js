@@ -70,7 +70,7 @@ const SECTIONS = [
 ];
 
 const DEFAULTS = { head: 0, upper: 1, bust: 1, belly: 0, hips: 1, legs: 1 };
-const state = { ...DEFAULTS, tone: 0, wireframe: false };
+const state = { ...DEFAULTS, tone: 0, wireframe: false, view: 'front' };
 
 // Restore from URL (?head=2&upper=0&...&tone=1&wire=1) so links share a doll.
 const params = new URLSearchParams(window.location.search);
@@ -83,6 +83,7 @@ for (const section of SECTIONS) {
 const toneParam = Number.parseInt(params.get('tone'), 10);
 if (toneParam >= 0 && toneParam < TONES.length) state.tone = toneParam;
 state.wireframe = params.get('wire') === '1';
+if (params.get('view') === 'side') state.view = 'side';
 
 // --- Path helpers -----------------------------------------------------------
 
@@ -338,30 +339,185 @@ const BUILDERS = {
   hips: (v, tone) => buildHips(v, tone, SECTIONS[5].variants[state.legs]),
   legs: (v, tone) => buildLegs(v, tone),
 };
+
+// --- Side-profile builders (facing right, front = +x) -----------------------
+// Same variants, mapped to depth/projection instead of width.
+
+function buildHeadSide(v, tone) {
+  const jawShift = (v.jaw - 28) * 0.5;
+  const face = smoothClosed([
+    [258, 24], [284, 38], [294, 60], [295, 76], [309, 90], [297, 99],
+    [301, 107], [295 + jawShift, 121], [276, 129], [283, 150], [249, 150],
+    [245, 116], [226, 94], [224, 52], [238, 30],
+  ]);
+  let hairBack = '';
+  if (v.hair === 'bob' || v.hair === 'long') {
+    const bottom = v.hair === 'bob' ? 142 : 252;
+    hairBack = `<path d="${smoothClosed([
+      [262, 14], [228, 22], [212, 58], [214, bottom - 30], [226, bottom],
+      [252, bottom - 6], [250, 96], [258, 44], [282, 30],
+    ])}" fill="url(#hairGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
+  }
+  const bun = v.hair === 'bun'
+    ? ellipse(224, 32, 19, 17, `fill="url(#hairGrad)" stroke="${tone.line}" stroke-width="1.6"`)
+    : '';
+  const cap = `<path d="${smoothClosed([
+    [222, 78], [226, 40], [250, 18], [280, 26], [296, 52], [288, 58],
+    [268, 44], [244, 48], [232, 84],
+  ])}" fill="url(#hairGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
+  return {
+    clip: [face],
+    body: `
+      ${hairBack}${bun}
+      <path d="${face}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>
+      <circle cx="286" cy="84" r="3" fill="${tone.line}"/>
+      <path d="M 278 74 Q 286 70 293 74" fill="none" stroke="${tone.line}"
+        stroke-width="2" stroke-linecap="round"/>
+      ${cap}`,
+    contourBox: { y0: 28, y1: 146, half: 42, cx: 262 },
+  };
+}
+
+function buildUpperSide(v, tone) {
+  const depth = 44 + (v.shoulder - 76) * 0.5;
+  const torso = smoothClosed([
+    [283, 138], [292, 182], [289, 226], [289 - depth, 226],
+    [289 - depth - 2, 178], [258, 140],
+  ]);
+  const a = v.arm;
+  const arm = smoothClosed([
+    [252, 146], [252 + a * 1.15, 158], [258 + a * 0.95, 282],
+    [264 + a * 0.55, 394], [252 + a * 0.1, 398], [246, 286], [240, 180],
+  ]);
+  const hand = ellipse(262 + a * 0.32, 424, 12, 27,
+    `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.6"`);
+  return {
+    clip: [torso, arm],
+    body: `
+      <path d="${torso}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>
+      <path d="${arm}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>
+      ${ellipse(258, 162, a * 0.95, a * 0.95,
+        `fill="none" stroke="${tone.line}" stroke-width="1.4" opacity="0.6"`)}
+      ${hand}`,
+    contourBox: { y0: 142, y1: 396, half: 34, cx: 264 },
+  };
+}
+
+function buildBustSide(v, tone) {
+  const apex = 289 + v.lift * 36;
+  const shape = smoothClosed([
+    [289, 226], [apex - 12, 240], [apex, 262], [apex - 16, 288],
+    [283, 300], [238, 300], [238, 226],
+  ]);
+  const bra = `<path d="${smoothClosed([
+    [292, 238], [apex - 4, 248], [apex + 2, 264], [apex - 12, 290],
+    [284, 296], [252, 292], [250, 244],
+  ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
+  return {
+    clip: [shape],
+    body: `<path d="${shape}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>${bra}`,
+    contourBox: { y0: 230, y1: 298, half: 40, cx: 272 },
+  };
+}
+
+function buildBellySide(v, tone) {
+  const front = 283 + (v.w - 53) * 0.95;
+  const shape = smoothClosed([
+    [283, 300], [front, 336], [front - 4, 368], [279, 390],
+    [246, 390], [240, 344], [238, 300],
+  ]);
+  const abs = v.abs ? `
+    <g fill="none" stroke="${tone.line}" stroke-width="1.8" stroke-linecap="round" opacity="0.75">
+      <path d="M ${front - 14} 330 Q ${front - 6} 338 ${front - 14} 346"/>
+      <path d="M ${front - 15} 356 Q ${front - 7} 364 ${front - 15} 372"/>
+    </g>` : '';
+  return {
+    clip: [shape],
+    body: `
+      <path d="${shape}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>
+      ${abs}
+      <circle cx="${front - 8}" cy="352" r="3" fill="${tone.line}"/>`,
+    contourBox: { y0: 304, y1: 388, half: 30, cx: 264 },
+  };
+}
+
+function buildHipsSide(v, tone) {
+  const butt = 240 - (v.w - 68) * 0.85;
+  const shape = smoothClosed([
+    [279, 390], [284, 428], [276, 486], [252, 486],
+    [butt + 6, 462], [butt, 434], [246, 402],
+  ]);
+  const briefs = `<path d="${smoothClosed([
+    [282, 406], [286, 432], [278, 470], [258, 478],
+    [butt + 10, 456], [butt + 4, 428], [250, 404],
+  ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
+  return {
+    clip: [shape],
+    body: `<path d="${shape}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>${briefs}`,
+    contourBox: { y0: 394, y1: 484, half: 38, cx: 258 },
+  };
+}
+
+function buildLegsSide(v, tone) {
+  const leg = (shift, fill) => smoothClosed([
+    [276 + shift, 472], [280 + shift, 556], [274 + shift, 622],
+    [272 + shift, 676], [270 + shift, 728], [248 + shift, 728],
+    [238 + shift - v.calf * 0.35, 678], [242 + shift, 624],
+    [240 + shift - v.thigh * 0.3, 548], [248 + shift, 486],
+  ]);
+  const near = leg(0);
+  const far = leg(-17);
+  const foot = (shift, fill) => `<path d="${smoothClosed([
+    [248 + shift, 724], [272 + shift, 724], [292 + shift, 736],
+    [306 + shift, 746], [304 + shift, 754], [252 + shift, 754], [246 + shift, 740],
+  ])}" fill="${fill}" stroke="${tone.line}" stroke-width="1.6"/>`;
+  return {
+    clip: [near],
+    body: `
+      <path d="${far}" fill="${tone.shade}" stroke="${tone.line}" stroke-width="1.6" opacity="0.75"/>
+      ${foot(-17, tone.shade)}
+      <path d="${near}" fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.8"/>
+      ${ellipse(262, 624, 17, 12,
+        `fill="none" stroke="${tone.line}" stroke-width="1.4" opacity="0.65"`)}
+      ${foot(0, 'url(#skinGrad)')}`,
+    contourBox: { y0: 494, y1: 730, half: 30, cx: 260 },
+  };
+}
+
+const SIDE_BUILDERS = {
+  head: (v, tone) => buildHeadSide(v, tone),
+  upper: (v, tone) => buildUpperSide(v, tone),
+  bust: (v, tone) => buildBustSide(v, tone),
+  belly: (v, tone) => buildBellySide(v, tone),
+  hips: (v, tone) => buildHipsSide(v, tone),
+  legs: (v, tone) => buildLegsSide(v, tone),
+};
+
 // Draw order: legs first, head last, so overlaps layer naturally.
 const DRAW_ORDER = ['legs', 'hips', 'belly', 'bust', 'upper', 'head'];
 
 /** Wireframe-style contour lines clipped inside a section's shapes. */
 function contours(sectionId, box, tone) {
+  const cx = box.cx ?? CX;
   const rows = state.wireframe ? 9 : 5;
   const lines = [];
   for (let i = 1; i < rows; i += 1) {
     const y = box.y0 + ((box.y1 - box.y0) * i) / rows;
     lines.push(ellipse(
-      CX, y, box.half * 0.96, 9 + (box.y1 - box.y0) / 60,
+      cx, y, box.half * 0.96, 9 + (box.y1 - box.y0) / 60,
       `fill="none" stroke="${tone.line}" stroke-width="1" opacity="0.4"`,
     ));
   }
   for (const frac of [-0.62, -0.3, 0, 0.3, 0.62]) {
-    const x = CX + frac * box.half;
+    const x = cx + frac * box.half;
     lines.push(`<path d="${smoothOpen([
       [x, box.y0], [x + frac * 7, (box.y0 + box.y1) / 2], [x, box.y1],
     ])}" fill="none" stroke="${tone.line}" stroke-width="1" opacity="0.35"/>`);
   }
   if (state.wireframe) {
     for (let i = -3; i <= 3; i += 1) {
-      lines.push(`<line x1="${CX - box.half}" y1="${box.y0 + i * 34}" `
-        + `x2="${CX + box.half}" y2="${box.y0 + i * 34 + (box.y1 - box.y0) * 0.55}" `
+      lines.push(`<line x1="${cx - box.half}" y1="${box.y0 + i * 34}" `
+        + `x2="${cx + box.half}" y2="${box.y0 + i * 34 + (box.y1 - box.y0) * 0.55}" `
         + `stroke="${tone.line}" stroke-width="0.8" opacity="0.28"/>`);
     }
   }
@@ -373,7 +529,8 @@ function render() {
   const hairColor = SECTIONS[0].variants[state.head].hairColor;
   const built = {};
   for (const section of SECTIONS) {
-    built[section.id] = BUILDERS[section.id](section.variants[state[section.id]], tone);
+    const builders = state.view === 'side' ? SIDE_BUILDERS : BUILDERS;
+    built[section.id] = builders[section.id](section.variants[state[section.id]], tone);
   }
 
   const fillOpacity = state.wireframe ? 0.22 : 1;
@@ -402,8 +559,10 @@ function render() {
     </defs>`;
 
   // Ground shadow + section seam lines.
+  const seamHalf = state.view === 'side' ? 62 : 118;
+  const seamCx = state.view === 'side' ? 262 : CX;
   const seams = [150, 226, 300, 390, 486].map((y) => `
-    <line x1="${CX - 118}" y1="${y}" x2="${CX + 118}" y2="${y}"
+    <line x1="${seamCx - seamHalf}" y1="${y}" x2="${seamCx + seamHalf}" y2="${y}"
       stroke="rgba(238,241,248,0.16)" stroke-width="1" stroke-dasharray="3 6"/>`).join('');
 
   const body = DRAW_ORDER.map((id) => `
@@ -412,7 +571,7 @@ function render() {
 
   document.getElementById('doll').innerHTML = `
     ${defs}
-    ${ellipse(CX, 756, 128, 15, 'fill="rgba(0,0,0,0.4)"')}
+    ${ellipse(state.view === 'side' ? 264 : CX, 756, state.view === 'side' ? 82 : 128, 15, 'fill="rgba(0,0,0,0.4)"')}
     ${seams}
     ${body}`;
 
@@ -431,6 +590,7 @@ function render() {
   for (const section of SECTIONS) next.set(section.id, state[section.id]);
   next.set('tone', state.tone);
   if (state.wireframe) next.set('wire', '1');
+  if (state.view === 'side') next.set('view', 'side');
   window.history.replaceState(null, '', `?${next.toString()}`);
 
   document.querySelectorAll('.tone').forEach((button) => {
@@ -438,6 +598,10 @@ function render() {
   });
   document.getElementById('toggle-wireframe')
     .setAttribute('aria-pressed', String(state.wireframe));
+  document.getElementById('view-front')
+    .setAttribute('aria-pressed', String(state.view === 'front'));
+  document.getElementById('view-side')
+    .setAttribute('aria-pressed', String(state.view === 'side'));
 }
 
 // --- Arrow rows ---------------------------------------------------------------
@@ -515,6 +679,16 @@ document.getElementById('download').addEventListener('click', () => {
   link.download = 'build-your-doll.svg';
   link.click();
   URL.revokeObjectURL(link.href);
+});
+
+document.getElementById('view-front').addEventListener('click', () => {
+  state.view = 'front';
+  render();
+});
+
+document.getElementById('view-side').addEventListener('click', () => {
+  state.view = 'side';
+  render();
 });
 
 render();
