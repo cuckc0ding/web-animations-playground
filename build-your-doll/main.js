@@ -313,8 +313,8 @@ function buildLegs(v, tone, hipsVariant) {
     const topOuter = Math.max(v.stance + v.thigh, hipsVariant.w - 2);
     legs.push(smoothClosed([
       [CX + sign * (topOuter - 16), 408],
-      [CX + sign * (topOuter - 3), 438],
-      [CX + sign * (topOuter - 4), 470],
+      [CX + sign * (topOuter - 9), 438],
+      [CX + sign * (topOuter - 8), 470],
       [c + sign * v.thigh * 1.03, 556],
       [c + sign * v.calf * 1.18, 622],
       [c + sign * v.calf, 676],
