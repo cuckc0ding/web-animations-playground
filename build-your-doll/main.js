@@ -402,10 +402,10 @@ function buildHeadSide(v, tone) {
 }
 
 function buildUpperSide(v, tone) {
-  const depth = 58 + (v.shoulder - 76) * 0.5;
+  const depth = 72 + (v.shoulder - 76) * 0.5;
   const torso = smoothClosed([
     [283, 138], [292, 182], [289, 226], [289 - depth, 226],
-    [289 - depth - 2, 178], [258, 140],
+    [289 - depth - 4, 186], [289 - depth + 2, 156], [258, 140],
   ]);
   const a = v.arm;
   const arm = smoothClosed([
@@ -436,11 +436,11 @@ function buildBustSide(v, tone) {
   const apex = 289 + v.lift * 36;
   const shape = smoothClosed([
     [289, 226], [apex - 12, 240], [apex, 262], [apex - 16, 288],
-    [283, 300], [230, 300], [230, 226],
+    [283, 300], [216, 300], [216, 226],
   ]);
   const bra = `<path d="${smoothClosed([
     [290, 232], [apex - 4, 244], [apex + 2, 264], [apex - 12, 290],
-    [284, 296], [244, 292], [242, 240],
+    [284, 296], [230, 292], [228, 240],
   ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   return {
     clip: [shape],
@@ -453,7 +453,7 @@ function buildBellySide(v, tone) {
   const front = 283 + (v.w - 53) * 0.95;
   const shape = smoothClosed([
     [283, 300], [front, 336], [front - 4, 368], [279, 390],
-    [240, 390], [232, 344], [230, 300],
+    [228, 390], [218, 348], [216, 300],
   ]);
   const abs = v.abs ? `
     <g fill="none" stroke="${tone.line}" stroke-width="1.8" stroke-linecap="round" opacity="0.75">
@@ -471,14 +471,14 @@ function buildBellySide(v, tone) {
 }
 
 function buildHipsSide(v, tone) {
-  const butt = 234 - (v.w - 68) * 0.85;
+  const butt = 222 - (v.w - 68) * 1.0;
   const shape = smoothClosed([
     [279, 390], [284, 428], [276, 486], [252, 486],
-    [butt + 6, 462], [butt, 434], [240, 402],
+    [butt + 6, 462], [butt, 434], [232, 402],
   ]);
   const briefs = `<path d="${smoothClosed([
     [282, 406], [286, 432], [278, 470], [258, 478],
-    [butt + 10, 456], [butt + 4, 428], [250, 404],
+    [butt + 10, 456], [butt + 4, 428], [242, 404],
   ])}" fill="url(#garmentGrad)" stroke="${tone.line}" stroke-width="1.6"/>`;
   return {
     clip: [shape],
@@ -491,8 +491,8 @@ function buildLegsSide(v, tone) {
   const leg = (shift, fill) => smoothClosed([
     [276 + shift, 472], [280 + shift, 556], [274 + shift, 622],
     [272 + shift, 676], [270 + shift, 728], [248 + shift, 728],
-    [238 + shift - v.calf * 0.35, 678], [242 + shift, 624],
-    [240 + shift - v.thigh * 0.3, 548], [248 + shift, 486],
+    [234 + shift - v.calf * 0.35, 678], [240 + shift, 624],
+    [232 + shift - v.thigh * 0.3, 548], [222 + shift, 486],
   ]);
   const near = leg(0);
   const far = leg(-17);
