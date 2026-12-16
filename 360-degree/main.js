@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildFemaleFigure } from './female-figure.js';
 
 const canvas = document.getElementById('scene');
 const statusEl = document.getElementById('status');
@@ -317,13 +318,28 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
 });
 
-// --- Start: ?model=<url> if given, otherwise the demo model -----------------
+// --- Built-in models ----------------------------------------------------------
+
+function showFigure() {
+  isDemo = false;
+  present(buildFemaleFigure(), 'Female figure');
+  setStatus('Female figure, built from front/side/back silhouettes — drop a .glb / .gltf file to present your own model.');
+}
+
+function showDemo() {
+  isDemo = true;
+  present(buildDemoModel(), 'Demo shape');
+  setStatus('Demo shape — drop a .glb / .gltf file anywhere, open one below, or pass ?model=<url>.');
+}
+
+document.getElementById('show-figure').addEventListener('click', showFigure);
+document.getElementById('show-demo').addEventListener('click', showDemo);
+
+// --- Start: ?model=<url> if given, otherwise the figure -----------------------
 
 const modelParam = new URLSearchParams(window.location.search).get('model');
 if (modelParam) {
   loadModel(modelParam, modelParam.split('/').pop() || modelParam);
 } else {
-  isDemo = true;
-  present(buildDemoModel(), 'Demo model');
-  setStatus('Demo model — drop a .glb / .gltf file anywhere, open one below, or pass ?model=<url>.');
+  showFigure();
 }

@@ -21,8 +21,10 @@
 
     <section class="panel" aria-label="Viewer controls">
       <h1>360° Model Viewer</h1>
-      <p id="status" role="status">Demo model — drop a <code>.glb</code> / <code>.gltf</code> file anywhere, or open one below.</p>
+      <p id="status" role="status">Female figure — drop a <code>.glb</code> / <code>.gltf</code> file anywhere, or open one below.</p>
       <div class="controls">
+        <button id="show-figure" type="button">Figure</button>
+        <button id="show-demo" type="button">Demo shape</button>
         <label class="button" for="file-input">Open model…</label>
         <input id="file-input" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>
         <button id="toggle-rotate" type="button" aria-pressed="true">Auto-rotate</button>

@@ -18,8 +18,13 @@ Three ways, in order of convenience:
    The model host must allow cross-origin requests (CORS). Models committed to
    this repo work, e.g. put one in `models/` and link
    `?model=models/my-model.glb`.
-3. **Demo model** — with no model given, a procedural torus-knot scene is
-   shown so the page is never empty.
+3. **Built-in models** — with no model given, the page presents the
+   **female figure** (`female-figure.js`), a mannequin-style model built
+   procedurally in Three.js from front/side/back silhouette proportions:
+   front view sets the widths (shoulders, bust, waist, hips), side view the
+   depths. The torso is a loft through elliptical cross-sections, arms and
+   legs are tapered lofts, height about 1.71 m. The **Figure** / **Demo shape**
+   buttons switch between her and the original procedural torus-knot scene.
 
 `.glb` (binary glTF) is recommended: a single self-contained file.
 `.gltf` files that reference external `.bin`/texture files only work when
