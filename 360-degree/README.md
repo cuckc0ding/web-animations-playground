@@ -19,12 +19,13 @@ Three ways, in order of convenience:
    this repo work, e.g. put one in `models/` and link
    `?model=models/my-model.glb`.
 3. **Built-in models** — with no model given, the page presents the
-   **female figure** (`female-figure.js`), a mannequin-style model built
-   procedurally in Three.js from front/side/back silhouette proportions:
-   front view sets the widths (shoulders, bust, waist, hips), side view the
-   depths. The torso is a loft through elliptical cross-sections, arms and
-   legs are tapered lofts, height about 1.71 m. The **Figure** / **Demo shape**
+   **female figure**: a rigged character built in Blender with MPFB2
+   (MakeHuman, CC0 assets) to the proportions of a front/side/back
+   silhouette reference, exported as GLB (`models/female-figure.glb.b64`,
+   see `blender/` for the rebuild pipeline). The **Figure** / **Demo shape**
    buttons switch between her and the original procedural torus-knot scene.
+   `female-figure.js` keeps an earlier procedural Three.js version of the
+   figure as a fallback if the GLB fails to load.
 
 `.glb` (binary glTF) is recommended: a single self-contained file.
 `.gltf` files that reference external `.bin`/texture files only work when

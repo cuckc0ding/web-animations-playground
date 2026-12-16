@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildFemaleFigure } from './female-figure.js?v=3';
+import { buildFemaleFigure } from './female-figure.js?v=4';
 
 const canvas = document.getElementById('scene');
 const statusEl = document.getElementById('status');
@@ -110,9 +110,37 @@ function countTriangles(root) {
   return Math.round(triangles);
 }
 
+/**
+ * Bounding box of the model as posed. Skinned meshes are sampled through
+ * their bones, because their geometry bounding box is the rest (A-)pose,
+ * which would frame a rigged character far too wide.
+ */
+function computeBox(object) {
+  let box = null;
+  object.updateMatrixWorld(true);
+  object.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    node.skeleton.update();
+    const positions = node.geometry.attributes.position;
+    const step = Math.max(1, Math.floor(positions.count / 4000));
+    const vertex = new THREE.Vector3();
+    const local = new THREE.Box3();
+    for (let i = 0; i < positions.count; i += step) {
+      vertex.fromBufferAttribute(positions, i);
+      // applyBoneTransform returns points in the model's root space;
+      // the root's own transform is applied once, here.
+      node.applyBoneTransform(i, vertex);
+      vertex.applyMatrix4(object.matrixWorld);
+      local.expandByPoint(vertex);
+    }
+    box = box ? box.union(local) : local;
+  });
+  return box ?? new THREE.Box3().setFromObject(object);
+}
+
 /** Centre the model on the origin, sit the ground under it, frame the camera. */
 function frameModel(object) {
-  const box = new THREE.Box3().setFromObject(object);
+  const box = computeBox(object);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   object.position.sub(center);
@@ -320,10 +348,35 @@ renderer.setAnimationLoop(() => {
 
 // --- Built-in models ----------------------------------------------------------
 
-function showFigure() {
+async function fetchFigureGlb() {
+  // A plain .glb in models/ wins if present (e.g. uploaded via GitHub's web
+  // UI or git). Otherwise fall back to the base64 copy committed alongside,
+  // which exists because some tooling can only push text files to the repo.
+  const plain = await fetch('models/female-figure.glb');
+  if (plain.ok) {
+    const buffer = await plain.arrayBuffer();
+    const magic = new TextDecoder().decode(buffer.slice(0, 4));
+    if (magic === 'glTF') return buffer;
+  }
+  const encoded = await (await fetch('models/female-figure.glb.b64?v=4')).text();
+  const binary = atob(encoded.replace(/\s/g, ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+async function showFigure() {
   isDemo = false;
-  present(buildFemaleFigure(), 'Female figure');
-  setStatus('Female figure, built from front/side/back silhouettes — drop a .glb / .gltf file to present your own model.');
+  setStatus('Loading female figure…');
+  try {
+    const gltf = await loader.parseAsync(await fetchFigureGlb(), '');
+    present(gltf.scene, 'Female figure');
+    setStatus('Female figure (Blender/MPFB) — drop a .glb / .gltf file to present your own model.');
+  } catch (error) {
+    console.error(error);
+    present(buildFemaleFigure(), 'Female figure (procedural fallback)');
+    setStatus('Could not load the Blender figure; showing the procedural fallback.', true);
+  }
 }
 
 function showDemo() {
