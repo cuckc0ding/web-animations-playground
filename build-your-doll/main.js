@@ -204,25 +204,26 @@ function buildUpper(v, tone) {
   for (const sign of [-1, 1]) {
     const s = v.shoulder;
     const a = v.arm;
+    // Arms angled slightly away from the torso, gap widening toward the hands.
     arms.push(smoothClosed([
       [CX + sign * (s - 8), 140],
-      [CX + sign * (s + a * 0.55), 188],
-      [CX + sign * (s + a * 0.38), 282],
-      [CX + sign * (s + 5), 392],
-      [CX + sign * (s - a * 1.05), 396],
-      [CX + sign * (s - a * 0.82), 288],
-      [CX + sign * (s - a * 0.95), 196],
-      [CX + sign * 56, 166],
+      [CX + sign * (s + a * 0.55 + 6), 188],
+      [CX + sign * (s + a * 0.38 + 12), 282],
+      [CX + sign * (s + 21), 392],
+      [CX + sign * (s - a * 1.05 + 15), 396],
+      [CX + sign * (s - a * 0.82 + 12), 288],
+      [CX + sign * (s - a * 0.95 + 6), 196],
+      [CX + sign * 58, 166],
     ]));
     hands.push(ellipse(
-      CX + sign * (s - a * 0.45 + 7), 424, 13, 27,
+      CX + sign * (s - a * 0.45 + 22), 424, 13, 27,
       `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.6" `
-      + `transform="rotate(${sign * 5} ${CX + sign * (s - a * 0.45 + 7)} 424)"`,
+      + `transform="rotate(${sign * 5} ${CX + sign * (s - a * 0.45 + 22)} 424)"`,
     ));
     hands.push(ellipse(
-      CX + sign * (s - a * 0.45 - 4), 414, 5, 13,
+      CX + sign * (s - a * 0.45 + 11), 414, 5, 13,
       `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.4" `
-      + `transform="rotate(${sign * 24} ${CX + sign * (s - a * 0.45 - 4)} 414)"`,
+      + `transform="rotate(${sign * 24} ${CX + sign * (s - a * 0.45 + 11)} 414)"`,
     ));
   }
   const collarbones = `
