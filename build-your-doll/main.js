@@ -288,7 +288,7 @@ function buildHips(v, tone, legsVariant) {
   const bottom = legsVariant.stance + legsVariant.thigh - 2;
   // Keep the hip silhouette flush with the leg tops so no skin flap
   // peeks out beside the briefs where hips meet legs.
-  const flush = Math.max(legsVariant.stance + legsVariant.thigh, v.w - 2) - 2;
+  const flush = Math.max(legsVariant.stance + legsVariant.thigh, v.w - 2) - 7;
   const shape = sectionPath(390, 472, 51, Math.min(v.w, flush), bottom - 7, 0.48);
   const briefs = `
     <path d="${smoothClosed([
