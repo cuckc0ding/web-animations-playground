@@ -312,9 +312,9 @@ function buildLegs(v, tone, hipsVariant) {
     // contour down into the thigh, top edge slopes to the crotch.
     const topOuter = Math.max(v.stance + v.thigh, hipsVariant.w - 2);
     legs.push(smoothClosed([
-      [CX + sign * (topOuter - 18), 406],
-      [CX + sign * topOuter, 434],
-      [CX + sign * (hipsVariant.w - 4), 468],
+      [CX + sign * (topOuter - 16), 408],
+      [CX + sign * (topOuter - 3), 438],
+      [CX + sign * (topOuter - 4), 470],
       [c + sign * v.thigh * 1.03, 556],
       [c + sign * v.calf * 1.18, 622],
       [c + sign * v.calf, 676],
