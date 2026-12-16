@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildFemaleFigure } from './female-figure.js';
+import { buildFemaleFigure } from './female-figure.js?v=2';
 
 const canvas = document.getElementById('scene');
 const statusEl = document.getElementById('status');
