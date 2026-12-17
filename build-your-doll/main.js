@@ -70,7 +70,7 @@ const SECTIONS = [
 ];
 
 const DEFAULTS = { head: 0, upper: 1, bust: 1, belly: 0, hips: 1, legs: 1 };
-const state = { ...DEFAULTS, tone: 0, wireframe: false, view: 'front' };
+const state = { ...DEFAULTS, tone: 0, wireframe: false, view: 'front', mode: 'body', outfit: { bust: 0, belly: 0, hips: 0, legs: 0 } };
 
 // Restore from URL (?head=2&upper=0&...&tone=1&wire=1) so links share a doll.
 const params = new URLSearchParams(window.location.search);
@@ -84,6 +84,11 @@ const toneParam = Number.parseInt(params.get('tone'), 10);
 if (toneParam >= 0 && toneParam < TONES.length) state.tone = toneParam;
 state.wireframe = params.get('wire') === '1';
 if (params.get('view') === 'side') state.view = 'side';
+if (params.get('mode') === 'outfit') state.mode = 'outfit';
+for (const [key, param] of [['bust','ob'],['belly','om'],['hips','oh'],['legs','ol']]) {
+  const value = Number.parseInt(params.get(param), 10);
+  if (value >= 0 && value < 3) state.outfit[key] = value;
+}
 
 // --- Path helpers -----------------------------------------------------------
 
@@ -526,6 +531,220 @@ const SIDE_BUILDERS = {
 const DRAW_ORDER = ['hips', 'legs', 'belly', 'bust', 'upper', 'head'];
 const DRAW_ORDER_SIDE = ['legs', 'hips', 'belly', 'bust', 'upper', 'head'];
 
+
+// --- Outfit mode --------------------------------------------------------------
+// Three clothing options each for bust, midriff (belly), hips and legs.
+// Pieces are drawn over the body sections, sized from the current body
+// variants, so e.g. a skirt fully covers the hips and thigh tops.
+
+const OUTFITS = {
+  bust: ['Strapless top', 'Tank top', 'Sports bra'],
+  belly: ['Bare midriff', 'Fitted top', 'Corset'],
+  hips: ['Briefs', 'Skirt', 'Shorts'],
+  legs: ['Bare legs', 'Leggings', 'Knee socks'],
+};
+const OUTFIT_DEFAULTS = { bust: 0, belly: 0, hips: 0, legs: 0 };
+
+function garment(d, fill, tone, extra = '') {
+  return `<path d="${d}" fill="${fill}" stroke="${tone.line}" stroke-width="1.6"/>${extra}`;
+}
+
+function outfitFront(tone) {
+  const bust = SECTIONS[2].variants[state.bust];
+  const belly = SECTIONS[3].variants[state.belly];
+  const hips = SECTIONS[4].variants[state.hips];
+  const legs = SECTIONS[5].variants[state.legs];
+  const pieces = { legs: '', hips: '', belly: '', bust: '' };
+
+  // Legs first (under hips clothing).
+  if (state.outfit.legs === 1) { // Leggings
+    pieces.legs = [-1, 1].map((sign) => {
+      const c = CX + sign * legs.stance;
+      return garment(smoothClosed([
+        [CX + sign * (hips.w - 6), 452], [c + sign * (legs.thigh + 3), 556],
+        [c + sign * (legs.calf + 3), 676], [c + sign * 15, 726],
+        [c - sign * 15, 726], [c - sign * (legs.calf + 2), 672],
+        [c - sign * (legs.thigh * 0.84 + 3), 548], [CX + sign * 4, 470],
+      ]), '#2e3550', tone);
+    }).join('');
+  } else if (state.outfit.legs === 2) { // Knee socks
+    pieces.legs = [-1, 1].map((sign) => {
+      const c = CX + sign * legs.stance;
+      const sock = garment(smoothClosed([
+        [c + sign * (legs.calf + 4), 596], [c + sign * (legs.calf + 3), 676],
+        [c + sign * 15, 728], [c - sign * 15, 728],
+        [c - sign * (legs.calf + 2), 672], [c - sign * (legs.calf + 4), 596],
+      ]), '#e8e3d8', tone);
+      const band = `<path d="M ${c - legs.calf - 3} 606 L ${c + legs.calf + 3} 606 `
+        + `M ${c - legs.calf - 3} 618 L ${c + legs.calf + 3} 618" `
+        + 'stroke="#c0392b" stroke-width="5" fill="none"/>';
+      return sock + band;
+    }).join('');
+  }
+
+  // Hips clothing over leg tops.
+  if (state.outfit.hips === 0) { // Briefs
+    pieces.hips = garment(smoothClosed([
+      [CX - hips.w + 6, 408], [CX - 34, 400], [CX + 34, 400],
+      [CX + hips.w - 6, 408], [CX + hips.w - 9, 460],
+      [CX + 32, 486], [CX, 478], [CX - 32, 486], [CX - hips.w + 9, 460],
+    ]), 'url(#garmentGrad)', tone);
+  } else if (state.outfit.hips === 1) { // Skirt — flares past hips/thighs
+    const hem = hips.w + 38;
+    const pleats = [-0.66, -0.33, 0, 0.33, 0.66].map((f) =>
+      `<path d="M ${CX + f * (hips.w - 14)} 404 L ${CX + f * hem} 522" `
+      + 'stroke="rgba(0,0,0,0.25)" stroke-width="2" fill="none"/>').join('');
+    pieces.hips = garment(smoothClosed([
+      [CX - hips.w + 10, 396], [CX + hips.w - 10, 396],
+      [CX + hem, 516], [CX + hem * 0.5, 534], [CX, 526],
+      [CX - hem * 0.5, 534], [CX - hem, 516],
+    ]), '#7a4a8c', tone, pleats)
+      + garment(smoothClosed([
+        [CX - hips.w + 8, 392], [CX + hips.w - 8, 392],
+        [CX + hips.w - 4, 412], [CX - hips.w + 4, 412],
+      ]), '#5e3870', tone);
+  } else { // Shorts — cover hips and upper thighs
+    pieces.hips = garment(smoothClosed([
+      [CX - hips.w + 4, 396], [CX + hips.w - 4, 396],
+      [CX + hips.w + 8, 470], [CX + legs.stance + legs.thigh + 6, 544],
+      [CX + 16, 544], [CX, 500], [CX - 16, 544],
+      [CX - legs.stance - legs.thigh - 6, 544], [CX - hips.w - 8, 470],
+    ]), '#3a6ea8', tone);
+  }
+
+  // Midriff.
+  if (state.outfit.belly === 1) { // Fitted top
+    pieces.belly = garment(
+      sectionPath(298, 398, 63, belly.w + 4, 56, 0.5), '#c65b4e', tone);
+  } else if (state.outfit.belly === 2) { // Corset
+    const lacing = [322, 340, 358, 376].map((y) =>
+      `<path d="M ${CX - 12} ${y} L ${CX + 12} ${y + 10} `
+      + `M ${CX + 12} ${y} L ${CX - 12} ${y + 10}" `
+      + 'stroke="#e8d8c8" stroke-width="2" fill="none"/>').join('');
+    pieces.belly = garment(
+      sectionPath(302, 394, 60, belly.w, 54, 0.5), '#6e2434', tone, lacing);
+  }
+
+  // Bust clothing over bust/upper body.
+  if (state.outfit.bust === 0) { // Strapless top
+    pieces.bust = garment(smoothClosed([
+      [CX - bust.w - 2, 244], [CX - 30, 232], [CX, 244], [CX + 30, 232],
+      [CX + bust.w + 2, 244], [CX + bust.w - 4, 296], [CX, 306],
+      [CX - bust.w + 4, 296],
+    ]), 'url(#garmentGrad)', tone);
+  } else if (state.outfit.bust === 1) { // Tank top with straps
+    const straps = [-1, 1].map((sign) => garment(smoothClosed([
+      [CX + sign * 28, 204], [CX + sign * 54, 204],
+      [CX + sign * 58, 248], [CX + sign * 32, 248],
+    ]), '#c65b4e', tone)).join('');
+    pieces.bust = straps + garment(smoothClosed([
+      [CX - 62, 238], [CX - 30, 228], [CX, 240], [CX + 30, 228],
+      [CX + 62, 238], [CX + bust.w + 2, 292], [CX, 308],
+      [CX - bust.w - 2, 292],
+    ]), '#c65b4e', tone);
+  } else { // Sports bra with straps and band
+    const straps = [-1, 1].map((sign) => garment(smoothClosed([
+      [CX + sign * 26, 200], [CX + sign * 50, 200],
+      [CX + sign * 54, 244], [CX + sign * 30, 244],
+    ]), '#4a4a8c', tone)).join('');
+    pieces.bust = straps + garment(smoothClosed([
+      [CX - bust.w - 2, 240], [CX, 232], [CX + bust.w + 2, 240],
+      [CX + bust.w - 2, 300], [CX, 308], [CX - bust.w + 2, 300],
+    ]), '#4a4a8c', tone)
+      + garment(smoothClosed([
+        [CX - bust.w + 2, 296], [CX + bust.w - 2, 296],
+        [CX + bust.w - 6, 312], [CX - bust.w + 6, 312],
+      ]), '#33335e', tone);
+  }
+  return pieces.legs + pieces.hips + pieces.belly + pieces.bust;
+}
+
+function outfitSide(tone) {
+  const bust = SECTIONS[2].variants[state.bust];
+  const belly = SECTIONS[3].variants[state.belly];
+  const hips = SECTIONS[4].variants[state.hips];
+  const legs = SECTIONS[5].variants[state.legs];
+  const butt = 222 - (hips.w - 68) * 1.0;
+  const apex = 289 + bust.lift * 36;
+  const front = 283 + (belly.w - 53) * 0.95;
+  const pieces = { legs: '', hips: '', belly: '', bust: '' };
+
+  if (state.outfit.legs === 1) { // Leggings (far + near)
+    const legging = (shift, fill) => garment(smoothClosed([
+      [278 + shift, 470], [282 + shift, 556], [276 + shift, 676],
+      [272 + shift, 728], [246 + shift, 728],
+      [232 + shift - legs.calf * 0.35, 678], [238 + shift, 624],
+      [230 + shift - legs.thigh * 0.3, 548], [220 + shift, 484],
+    ]), fill, tone);
+    pieces.legs = legging(-17, '#232942') + legging(0, '#2e3550');
+  } else if (state.outfit.legs === 2) { // Knee socks
+    const sock = (shift, fill) => garment(smoothClosed([
+      [276 + shift, 596], [274 + shift, 676], [272 + shift, 728],
+      [246 + shift, 728], [232 + shift - legs.calf * 0.35, 678],
+      [238 + shift, 596],
+    ]), fill, tone);
+    pieces.legs = sock(-17, '#cfc8ba') + sock(0, '#e8e3d8');
+  }
+
+  if (state.outfit.hips === 0) { // Briefs
+    pieces.hips = garment(smoothClosed([
+      [282, 406], [286, 432], [278, 470], [258, 478],
+      [butt + 10, 456], [butt + 4, 428], [242, 404],
+    ]), 'url(#garmentGrad)', tone);
+  } else if (state.outfit.hips === 1) { // Skirt
+    pieces.hips = garment(smoothClosed([
+      [240, 394], [284, 394], [298, 520], [262, 534],
+      [butt - 16, 524], [butt - 4, 440],
+    ]), '#7a4a8c', tone);
+  } else { // Shorts
+    pieces.hips = garment(smoothClosed([
+      [238, 394], [286, 394], [288, 470], [284, 544],
+      [232, 544], [butt - 4, 462],
+    ]), '#3a6ea8', tone);
+  }
+
+  if (state.outfit.belly === 1) { // Fitted top
+    pieces.belly = garment(smoothClosed([
+      [283, 298], [front + 3, 336], [front, 370], [282, 396],
+      [226, 396], [214, 346], [214, 298],
+    ]), '#c65b4e', tone);
+  } else if (state.outfit.belly === 2) { // Corset
+    pieces.belly = garment(smoothClosed([
+      [283, 302], [front + 2, 338], [front - 2, 368], [280, 392],
+      [228, 392], [216, 348], [216, 302],
+    ]), '#6e2434', tone);
+  }
+
+  if (state.outfit.bust === 0) { // Strapless top
+    pieces.bust = garment(smoothClosed([
+      [290, 232], [apex - 4, 244], [apex + 2, 264], [apex - 12, 290],
+      [284, 296], [230, 292], [228, 240],
+    ]), 'url(#garmentGrad)', tone);
+  } else if (state.outfit.bust === 1) { // Tank top
+    pieces.bust = garment(smoothClosed([
+      [252, 192], [276, 192], [290, 232], [apex - 4, 244],
+      [apex + 2, 264], [apex - 12, 292], [284, 300],
+      [228, 296], [226, 232],
+    ]), '#c65b4e', tone);
+  } else { // Sports bra
+    pieces.bust = garment(smoothClosed([
+      [248, 188], [272, 188], [290, 230], [apex - 2, 244],
+      [apex + 2, 266], [apex - 14, 294], [284, 302],
+      [228, 298], [226, 234],
+    ]), '#4a4a8c', tone);
+  }
+  const upper = SECTIONS[1].variants[state.upper];
+  const a = upper.arm;
+  const armOverlay = garment(smoothClosed([
+    [250, 146], [252 + a * 1.15, 158], [256 + a * 0.95, 262],
+    [262 + a * 0.8, 300], [266 + a * 0.55, 394], [254 + a * 0.1, 398],
+    [248, 306], [244, 272], [238, 180],
+  ]), 'url(#skinGrad)', tone)
+    + ellipse(262 + a * 0.32, 424, 12, 27,
+      `fill="url(#skinGrad)" stroke="${tone.line}" stroke-width="1.6"`);
+  return pieces.legs + pieces.hips + pieces.belly + pieces.bust + armOverlay;
+}
+
 /** Wireframe-style contour lines clipped inside a section's shapes. */
 function contours(sectionId, box, tone) {
   const cx = box.cx ?? CX;
@@ -597,7 +816,9 @@ function render() {
 
   const body = (state.view === 'side' ? DRAW_ORDER_SIDE : DRAW_ORDER).map((id) => `
     <g fill-opacity="${fillOpacity}">${built[id].body}</g>
-    ${contours(id, built[id].contourBox, tone)}`).join('');
+    ${contours(id, built[id].contourBox, tone)}`).join('')
+    + (state.mode === 'outfit'
+      ? `<g>${state.view === 'side' ? outfitSide(tone) : outfitFront(tone)}</g>` : '');
 
   document.getElementById('doll').innerHTML = `
     ${defs}
@@ -609,11 +830,15 @@ function render() {
   for (const section of SECTIONS) {
     const label = document.querySelector(`[data-label="${section.id}"]`);
     if (label) {
-      label.innerHTML = `${section.label} · <strong>${section.variants[state[section.id]].name}</strong>`;
+      const name = state.mode === 'outfit' && OUTFITS[section.id]
+        ? OUTFITS[section.id][state.outfit[section.id]]
+        : section.variants[state[section.id]].name;
+      label.innerHTML = `${section.label} · <strong>${name}</strong>`;
     }
   }
   document.getElementById('summary').textContent = SECTIONS
-    .map((s) => `${s.label}: ${s.variants[state[s.id]].name}`)
+    .map((s) => `${s.label}: ${state.mode === 'outfit' && OUTFITS[s.id]
+      ? OUTFITS[s.id][state.outfit[s.id]] : s.variants[state[s.id]].name}`)
     .join(' · ');
 
   const next = new URLSearchParams();
@@ -621,6 +846,11 @@ function render() {
   next.set('tone', state.tone);
   if (state.wireframe) next.set('wire', '1');
   if (state.view === 'side') next.set('view', 'side');
+  if (state.mode === 'outfit') {
+    next.set('mode', 'outfit');
+    next.set('ob', state.outfit.bust); next.set('om', state.outfit.belly);
+    next.set('oh', state.outfit.hips); next.set('ol', state.outfit.legs);
+  }
   window.history.replaceState(null, '', `?${next.toString()}`);
 
   document.querySelectorAll('.tone').forEach((button) => {
@@ -635,6 +865,10 @@ function render() {
     .setAttribute('aria-pressed', String(state.view === 'front'));
   document.getElementById('view-side')
     .setAttribute('aria-pressed', String(state.view === 'side'));
+  document.getElementById('mode-body')
+    .setAttribute('aria-pressed', String(state.mode === 'body'));
+  document.getElementById('mode-outfit')
+    .setAttribute('aria-pressed', String(state.mode === 'outfit'));
 }
 
 // --- Arrow rows ---------------------------------------------------------------
@@ -668,20 +902,29 @@ for (const section of SECTIONS) {
 }
 
 function cycle(section, delta) {
-  const count = section.variants.length;
-  state[section.id] = (state[section.id] + delta + count) % count;
+  if (state.mode === 'outfit' && OUTFITS[section.id]) {
+    state.outfit[section.id] = (state.outfit[section.id] + delta + 3) % 3;
+  } else {
+    const count = section.variants.length;
+    state[section.id] = (state[section.id] + delta + count) % count;
+  }
   render();
 }
 
 document.getElementById('randomize').addEventListener('click', () => {
   for (const section of SECTIONS) {
-    state[section.id] = Math.floor(Math.random() * section.variants.length);
+    if (state.mode === 'outfit' && OUTFITS[section.id]) {
+      state.outfit[section.id] = Math.floor(Math.random() * 3);
+    } else {
+      state[section.id] = Math.floor(Math.random() * section.variants.length);
+    }
   }
   render();
 });
 
 document.getElementById('reset').addEventListener('click', () => {
   Object.assign(state, DEFAULTS);
+  state.outfit = { ...OUTFIT_DEFAULTS };
   render();
 });
 
@@ -714,6 +957,14 @@ document.getElementById('download').addEventListener('click', () => {
   URL.revokeObjectURL(link.href);
 });
 
+document.getElementById('mode-body').addEventListener('click', () => {
+  state.mode = 'body';
+  render();
+});
+document.getElementById('mode-outfit').addEventListener('click', () => {
+  state.mode = 'outfit';
+  render();
+});
 document.getElementById('view-front').addEventListener('click', () => {
   state.view = 'front';
   render();
