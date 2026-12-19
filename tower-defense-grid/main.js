@@ -1,9 +1,11 @@
 // Tower Defense Grid — 2D tower defense on a hexagon grid subdivided into
 // triangles. Wall pieces are any combination of connected triangles (stamp a
 // shape or drag-paint), may extend beyond the hexagon grid, and a tower can
-// only be placed on a wall triangle. Enemies walk the direct line from the
-// spawn portal to the star camp, ignoring the grid; the dashed guide line is
-// that straight route. Wall pieces stack: placing on an existing wall raises
+// only be placed on a wall triangle. Walls divert enemies: several candidate
+// routes around them are computed, each dashed guideline labelled with the
+// percentage of enemies expected to take it (equal detours split 50/50), and
+// hovering a wall piece previews the expected guidelines before placement.
+// Wall pieces stack: placing on an existing wall raises
 // its level (colour-coded), and a tower on a higher wall shoots further but
 // cannot hit enemies in the deadzone beneath it.
 
@@ -105,6 +107,120 @@ const protectedTriangles = new Set([
   ...spawnTriangle.neighbors.map((t) => t.id),
 ]);
 
+
+// --- Routing: candidate paths with likelihood percentages ----------------------
+// Enemies are diverted by walls. We compute the best route, then further
+// distinct routes by penalising triangles the earlier routes used, keeping
+// those close to optimal. Percentages come from a softmax over route cost,
+// so two equal-length detours around a wall split 50/50. Each enemy picks a
+// route by those percentages. Hovering a wall piece recomputes the expected
+// guidelines with that piece included, before it is placed.
+
+function findPath(startTri, blockedExtra = null, penalties = null) {
+  const blocked = (tri) => tri.wallLevel > 0
+    || (blockedExtra && blockedExtra.has(tri.id));
+  if (blocked(startTri)) return null;
+  const open = new Map([[startTri.id, 0]]);
+  const cameFrom = new Map();
+  const gScore = new Map([[startTri.id, 0]]);
+  const heuristic = (tri) => Math.hypot(tri.centroid.x - camp.x, tri.centroid.y - camp.y);
+  while (open.size > 0) {
+    let current = null;
+    let bestF = Infinity;
+    for (const [id, f] of open) {
+      if (f < bestF) { bestF = f; current = triangles[id]; }
+    }
+    if (campTriangles.has(current.id)) {
+      const path = [current];
+      let node = current;
+      while (cameFrom.has(node.id)) {
+        node = cameFrom.get(node.id);
+        path.unshift(node);
+      }
+      let cost = 0;
+      for (let i = 1; i < path.length; i += 1) {
+        cost += Math.hypot(path[i].centroid.x - path[i - 1].centroid.x,
+                           path[i].centroid.y - path[i - 1].centroid.y)
+          + Math.abs(path[i].centroid.y - camp.y) * 0.14;
+      }
+      return { path, cost };
+    }
+    open.delete(current.id);
+    for (const next of current.neighbors) {
+      if (blocked(next) && !campTriangles.has(next.id)) continue;
+      // Slight preference for hugging the direct spawn->camp line, so the
+      // unobstructed guideline is the straight route and only real detours
+      // around walls earn a percentage share.
+      const deviation = Math.abs(next.centroid.y - camp.y);
+      const step = (Math.hypot(next.centroid.x - current.centroid.x,
+                               next.centroid.y - current.centroid.y)
+        + deviation * 0.14)
+        * (1 + (penalties?.get(next.id) || 0));
+      const g = gScore.get(current.id) + step;
+      if (g < (gScore.get(next.id) ?? Infinity)) {
+        gScore.set(next.id, g);
+        cameFrom.set(next.id, current);
+        open.set(next.id, g + heuristic(next));
+      }
+    }
+  }
+  return null;
+}
+
+const ROUTE_COLORS = ['#ffd75e', '#6ee7c8', '#ff9ecb', '#9fd8ff'];
+
+function candidateRoutes(startTri, blockedExtra = null) {
+  const routes = [];
+  const penalties = new Map();
+  const seen = new Set();
+  for (let iter = 0; iter < 9 && routes.length < 4; iter += 1) {
+    const found = findPath(startTri, blockedExtra, penalties);
+    if (!found) break;
+    const signature = found.path.map((t) => t.id).join(',');
+    for (const tri of found.path.slice(2, -2)) {
+      penalties.set(tri.id, (penalties.get(tri.id) || 0) + 2.2);
+    }
+    if (seen.has(signature)) continue;
+    seen.add(signature);
+    if (routes.length > 0 && found.cost > routes[0].cost * 1.16 + 26) continue;
+    // Only keep routes that genuinely diverge, not minor zigzag variants:
+    // at most 65% shared triangles with any route already kept.
+    const ids = new Set(found.path.map((t) => t.id));
+    const tooSimilar = routes.some((route) => {
+      const shared = route.path.filter((t) => ids.has(t.id)).length;
+      return shared / Math.min(route.path.length, found.path.length) > 0.65;
+    });
+    if (tooSimilar) continue;
+    routes.push(found);
+  }
+  if (routes.length === 0) return routes;
+  const best = routes[0].cost;
+  let total = 0;
+  for (const route of routes) {
+    route.weight = Math.exp(-(route.cost - best) / 26);
+    total += route.weight;
+  }
+  for (const route of routes) route.percent = (route.weight / total) * 100;
+  const kept = routes.filter((route) => route.percent >= 4);
+  const keptTotal = kept.reduce((sum, route) => sum + route.percent, 0);
+  for (const route of kept) route.percent = (route.percent / keptTotal) * 100;
+  return kept;
+}
+
+let guideRoutes = [];
+function refreshGuide() {
+  guideRoutes = candidateRoutes(spawnTriangle);
+}
+
+function pickRoute(routes) {
+  let roll = Math.random() * 100;
+  for (const route of routes) {
+    roll -= route.percent;
+    if (roll <= 0) return route;
+  }
+  return routes[routes.length - 1];
+}
+
 // --- Game state -----------------------------------------------------------------
 
 const WALL_COST = 6; // per triangle, per level
@@ -143,6 +259,7 @@ const state = {
   hoverPoint: null,
   painting: false,
   paintedThisDrag: new Set(),
+  previewRoutes: null, // expected guidelines while hovering a wall piece
   message: '',
 };
 
@@ -206,6 +323,9 @@ function wallPlacement(seed, point) {
     ok = false; reason = `Already at max wall level ${MAX_WALL_LEVEL}.`;
   } else if (cost > state.gold) {
     ok = false; reason = `Not enough gold (piece costs ${cost}).`;
+  } else if (!findPath(spawnTriangle,
+      new Set(cells.filter((t) => t.wallLevel === 0).map((t) => t.id)))) {
+    ok = false; reason = 'That would seal the route to the camp.';
   }
   return { cells, raisable, cost, ok, reason };
 }
@@ -215,6 +335,8 @@ function placeWall(seed, point) {
   if (!ok) { if (reason) setMessage(reason); return false; }
   for (const tri of raisable) tri.wallLevel += 1;
   state.gold -= cost;
+  refreshGuide();
+  rerouteEnemies();
   setMessage('');
   syncHud();
   return true;
@@ -239,11 +361,28 @@ function erase(tri) {
   } else if (tri.wallLevel > 0) {
     tri.wallLevel -= 1;
     state.gold += Math.floor(WALL_COST / 2);
+    if (tri.wallLevel === 0) { refreshGuide(); rerouteEnemies(); }
   }
   syncHud();
 }
 
 // --- Enemies and combat -----------------------------------------------------------
+
+function rerouteEnemies() {
+  for (const enemy of state.enemies) {
+    const node = nearestTriangle(enemy);
+    const start = node.wallLevel > 0
+      ? node.neighbors.find((t) => t.wallLevel === 0) || spawnTriangle
+      : node;
+    const routes = candidateRoutes(start);
+    if (routes.length > 0) {
+      const route = pickRoute(routes);
+      enemy.path = [{ x: enemy.x, y: enemy.y },
+                    ...route.path.map((t) => t.centroid), camp];
+      enemy.pathIndex = 1;
+    }
+  }
+}
 
 function startWave() {
   if (state.waveActive || state.over) return;
@@ -257,8 +396,10 @@ function startWave() {
 
 function spawnEnemy() {
   const hp = Math.round(34 * (1.32 ** (state.wave - 1)) + state.wave * 6);
-  // Direct line to the camp, ignoring the grid layout entirely.
-  const path = [spawn, camp];
+  const route = guideRoutes.length > 0 ? pickRoute(guideRoutes) : null;
+  const path = route
+    ? [spawn, ...route.path.map((t) => t.centroid), camp]
+    : [spawn, camp];
   state.enemies.push({
     x: spawn.x,
     y: spawn.y,
@@ -435,16 +576,39 @@ function draw(time) {
     ctx.stroke();
   }
 
-  // Guide line: the direct spawn -> camp route enemies walk.
-  ctx.beginPath();
-  ctx.moveTo(spawn.x, spawn.y);
-  ctx.lineTo(camp.x, camp.y);
-  ctx.strokeStyle = 'rgba(255,215,94,0.75)';
-  ctx.lineWidth = 2.4;
-  ctx.setLineDash([9, 8]);
-  ctx.lineDashOffset = -(time / 28) % 17;
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // Guidelines: candidate routes with likelihood percentages. While a wall
+  // piece is hovered, the expected routes with that piece placed are shown.
+  const routesToDraw = state.previewRoutes || guideRoutes;
+  routesToDraw.forEach((route, index) => {
+    ctx.beginPath();
+    ctx.moveTo(spawn.x, spawn.y);
+    for (const tri of route.path) ctx.lineTo(tri.centroid.x, tri.centroid.y);
+    ctx.lineTo(camp.x, camp.y);
+    ctx.strokeStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
+    ctx.globalAlpha = 0.35 + 0.6 * (route.percent / 100);
+    ctx.lineWidth = 1.6 + 2.6 * (route.percent / 100);
+    ctx.setLineDash([9, 8]);
+    ctx.lineDashOffset = -(time / 28) % 17;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    if (routesToDraw.length > 1 || state.previewRoutes) {
+      const mid = route.path[Math.floor(route.path.length / 2)].centroid;
+      const label = `${Math.round(route.percent)}%`;
+      ctx.font = '700 14px system-ui, sans-serif';
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = 'rgba(10,14,20,0.82)';
+      ctx.beginPath();
+      ctx.roundRect(mid.x - w / 2, mid.y - 26, w, 20, 10);
+      ctx.fill();
+      ctx.strokeStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
+      ctx.textAlign = 'center';
+      ctx.fillText(label, mid.x, mid.y - 12);
+    }
+  });
 
   // Wall triangles, with a heavier outline where the piece meets open ground.
   for (const tri of triangles) {
@@ -637,10 +801,24 @@ function applyTool(point) {
   else erase(tri);
 }
 
+function updatePreview() {
+  if (state.tool !== 'wall' || !state.hover) {
+    state.previewRoutes = null;
+    return;
+  }
+  const cells = pieceTriangles(state.hover, state.hoverPoint);
+  const newlyBlocked = new Set(
+    cells.filter((t) => t.wallLevel === 0).map((t) => t.id));
+  state.previewRoutes = newlyBlocked.size > 0
+    ? candidateRoutes(spawnTriangle, newlyBlocked)
+    : null;
+}
+
 canvas.addEventListener('pointermove', (event) => {
   const point = canvasPoint(event);
   state.hoverPoint = point;
   state.hover = triangleAt(point);
+  updatePreview();
   if (state.painting && state.tool !== 'tower') applyTool(point);
 });
 
@@ -656,6 +834,7 @@ canvas.addEventListener('pointerup', () => { state.painting = false; });
 canvas.addEventListener('pointerleave', () => {
   state.hover = null;
   state.hoverPoint = null;
+  state.previewRoutes = null;
   state.painting = false;
 });
 
@@ -669,6 +848,7 @@ document.querySelectorAll('[data-tool]').forEach((button) => {
   button.addEventListener('click', () => {
     state.tool = button.dataset.tool;
     selectButtons('[data-tool]', 'tool', state.tool);
+    updatePreview();
   });
 });
 
@@ -678,11 +858,13 @@ document.querySelectorAll('[data-piece]').forEach((button) => {
     state.tool = 'wall';
     selectButtons('[data-piece]', 'piece', state.piece);
     selectButtons('[data-tool]', 'tool', state.tool);
+    updatePreview();
   });
 });
 
 function rotate() {
   state.rotation = (state.rotation + 1) % 6;
+  updatePreview();
 }
 document.getElementById('rotate').addEventListener('click', rotate);
 window.addEventListener('keydown', (event) => {
@@ -708,6 +890,7 @@ document.getElementById('reset').addEventListener('click', () => {
     gold: 240, lives: 20, wave: 0, enemies: [], projectiles: [],
     spawning: 0, waveActive: false, over: false, paused: false,
   });
+  refreshGuide();
   setMessage('Build walls, put towers on them, then start wave 1.');
   syncHud();
 });
@@ -723,6 +906,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+refreshGuide();
 setMessage('Build walls, put towers on them, then start wave 1.');
 syncHud();
 requestAnimationFrame(frame);

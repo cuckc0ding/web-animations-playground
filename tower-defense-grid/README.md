@@ -4,9 +4,14 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
 
 ## How it plays
 
-- Enemies spawn at the red portal on the left and walk the direct dashed
-  guide line to the camp, marked with a gold star ★ in the centre, ignoring
-  the grid layout — walls do not block or divert them.
+- Enemies spawn at the red portal on the left and head for the camp, marked
+  with a gold star ★ in the centre. Walls divert them: several candidate
+  routes around the walls are computed and drawn as dashed guidelines, each
+  labelled with the percentage of enemies expected to take it (softmax over
+  route cost, so equal detours split 50/50). Each enemy picks a route by
+  those percentages. Hovering a wall piece updates the guidelines to the
+  expected routes with that piece placed, before you commit. A placement
+  that would seal every route is rejected.
 - The board is pointy-top hexagons, each split into 6 triangles. Triangles
   also exist in the faint ring beyond the board, so wall pieces can extend
   beyond the hexagon grid.

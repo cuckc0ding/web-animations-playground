@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tower Defense Grid — web-animations-playground</title>
   <meta name="description" content="A 2D tower defense on a hexagon grid subdivided into triangles. Build wall pieces from connected triangles, even beyond the grid, and place towers on top of them.">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <main id="app">
     <header class="panel">
       <h1>Tower Defense Grid</h1>
-      <p>Enemies walk the direct dashed guide line from the spawn portal to
-         your camp <span class="star">★</span>, ignoring the grid. The board
+      <p>Enemies head from the spawn portal to your camp
+         <span class="star">★</span> and are diverted by walls. The dashed
+         guidelines show their likely routes with percentages — equal
+         detours split 50/50 — and hovering a wall piece previews the
+         expected guidelines before you place it. The board
          is hexagons subdivided into triangles. Wall pieces are any
          combination of connected triangles — stamp a shape or drag to paint
          your own — and they may extend beyond the hexagon grid. Placing a
@@ -55,6 +58,6 @@
     </section>
     <noscript><p class="noscript">This page needs JavaScript to play.</p></noscript>
   </main>
-  <script src="main.js?v=2"></script>
+  <script src="main.js?v=3"></script>
 </body>
 </html>
