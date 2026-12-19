@@ -694,8 +694,24 @@ function draw(time) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     if (routesToDraw.length > 1 || state.previewRoutes) {
-      const mid = route.path[Math.floor(route.path.length * 0.62)].centroid;
-      // Offset the label away from the centreline so split routes don't overlap.
+      // Place the label where this route is farthest from the other routes,
+      // so labels for close splits don't overlap.
+      let mid = route.path[Math.floor(route.path.length * 0.62)].centroid;
+      let bestSeparation = -1;
+      const from = Math.floor(route.path.length * 0.25);
+      const to = Math.ceil(route.path.length * 0.85);
+      for (let i = from; i < to; i += 1) {
+        const point = route.path[i].centroid;
+        let separation = Infinity;
+        routesToDraw.forEach((other, otherIndex) => {
+          if (otherIndex === index) return;
+          for (const tri of other.path) {
+            separation = Math.min(separation,
+              Math.hypot(tri.centroid.x - point.x, tri.centroid.y - point.y));
+          }
+        });
+        if (separation > bestSeparation) { bestSeparation = separation; mid = point; }
+      }
       const labelY = mid.y + (mid.y >= camp.y ? 30 : -14);
       const label = `${Math.round(route.percent)}%`;
       ctx.font = '700 14px system-ui, sans-serif';
