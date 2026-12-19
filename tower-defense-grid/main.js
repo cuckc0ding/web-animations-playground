@@ -111,8 +111,10 @@ const protectedTriangles = new Set([
 // --- Routing: candidate paths with likelihood percentages ----------------------
 // Enemies are diverted by walls. We compute the best route, then further
 // distinct routes by penalising triangles the earlier routes used, keeping
-// those close to optimal. Percentages come from a softmax over route cost,
-// so two equal-length detours around a wall split 50/50. Each enemy picks a
+// those close to optimal. The shortest route takes the largest percentage
+// share and the remainder splits among the next-shortest by relative cost,
+// so two equal-length detours around a wall split 50/50 and 100% only
+// happens when no other route exists. Each enemy picks a
 // route by those percentages. Hovering a wall piece recomputes the expected
 // guidelines with that piece included, before it is placed.
 
@@ -173,7 +175,7 @@ function candidateRoutes(startTri, blockedExtra = null) {
   const routes = [];
   const penalties = new Map();
   const seen = new Set();
-  for (let iter = 0; iter < 9 && routes.length < 4; iter += 1) {
+  for (let iter = 0; iter < 14 && routes.length < 4; iter += 1) {
     const found = findPath(startTri, blockedExtra, penalties);
     if (!found) break;
     const signature = found.path.map((t) => t.id).join(',');
@@ -182,26 +184,29 @@ function candidateRoutes(startTri, blockedExtra = null) {
     }
     if (seen.has(signature)) continue;
     seen.add(signature);
-    if (routes.length > 0 && found.cost > routes[0].cost * 1.16 + 26) continue;
+    if (routes.length > 0 && found.cost > routes[0].cost * 1.38 + 40) continue;
     // Only keep routes that genuinely diverge, not minor zigzag variants:
     // at most 65% shared triangles with any route already kept.
     const ids = new Set(found.path.map((t) => t.id));
     const tooSimilar = routes.some((route) => {
       const shared = route.path.filter((t) => ids.has(t.id)).length;
-      return shared / Math.min(route.path.length, found.path.length) > 0.65;
+      return shared / Math.min(route.path.length, found.path.length) > 0.78;
     });
     if (tooSimilar) continue;
     routes.push(found);
   }
   if (routes.length === 0) return routes;
+  routes.sort((a, b) => a.cost - b.cost);
+  // Shortest route takes the largest share; the remainder splits among the
+  // next-shortest by relative cost. 100% only when no other route exists.
   const best = routes[0].cost;
   let total = 0;
   for (const route of routes) {
-    route.weight = Math.exp(-(route.cost - best) / 26);
+    route.weight = (best / route.cost) ** 6;
     total += route.weight;
   }
   for (const route of routes) route.percent = (route.weight / total) * 100;
-  const kept = routes.filter((route) => route.percent >= 8);
+  const kept = routes.filter((route) => route.percent >= 3);
   const keptTotal = kept.reduce((sum, route) => sum + route.percent, 0);
   for (const route of kept) route.percent = (route.percent / keptTotal) * 100;
   return kept;
