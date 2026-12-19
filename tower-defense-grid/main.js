@@ -108,30 +108,76 @@ const protectedTriangles = new Set([
 ]);
 
 
-// --- Routing: candidate paths with likelihood percentages ----------------------
-// Enemies are diverted by walls. We compute the best route, then further
-// distinct routes by penalising triangles the earlier routes used, keeping
-// those close to optimal. The shortest route takes the largest percentage
+// --- Routing: unique routes with likelihood percentages -----------------------
+// Enemies are diverted by walls. We find the shortest route for each
+// unique way around the walls over the triangle graph — the ones that are
+// genuinely unique — distinct by which side of each connected wall
+// component they pass — so routes differing by a single triangle don't
+// count as separate. The shortest route takes the largest percentage
 // share and the remainder splits among the next-shortest by relative cost,
-// so two equal-length detours around a wall split 50/50 and 100% only
-// happens when no other route exists. Each enemy picks a
-// route by those percentages. Hovering a wall piece recomputes the expected
-// guidelines with that piece included, before it is placed.
+// so equal detours split 50/50 and 100% only happens when no other unique
+// route exists. Each enemy picks a route by those percentages. Hovering a
+// wall piece recomputes the expected guidelines with that piece included,
+// before it is placed.
 
-function findPath(startTri, blockedExtra = null, penalties = null) {
+function stepCost(a, b) {
+  // Distance plus a slight preference for hugging the direct spawn->camp
+  // line, so the unobstructed guideline is the straight route.
+  return Math.hypot(b.centroid.x - a.centroid.x, b.centroid.y - a.centroid.y)
+    + Math.abs(b.centroid.y - camp.y) * 0.14;
+}
+
+function pathCost(path) {
+  let cost = 0;
+  for (let i = 1; i < path.length; i += 1) cost += stepCost(path[i - 1], path[i]);
+  return cost;
+}
+
+// A* from startTri to any camp triangle. bannedNodes/bannedEdges support
+// Yen's spur searches; blockedExtra is a hovered wall piece not yet placed.
+function findPath(startTri, blockedExtra = null, bannedNodes = null, bannedEdges = null) {
   const blocked = (tri) => tri.wallLevel > 0
-    || (blockedExtra && blockedExtra.has(tri.id));
+    || (blockedExtra && blockedExtra.has(tri.id))
+    || (bannedNodes && bannedNodes.has(tri.id));
   if (blocked(startTri)) return null;
-  const open = new Map([[startTri.id, 0]]);
-  const cameFrom = new Map();
-  const gScore = new Map([[startTri.id, 0]]);
   const heuristic = (tri) => Math.hypot(tri.centroid.x - camp.x, tri.centroid.y - camp.y);
-  while (open.size > 0) {
-    let current = null;
-    let bestF = Infinity;
-    for (const [id, f] of open) {
-      if (f < bestF) { bestF = f; current = triangles[id]; }
+  const gScore = new Map([[startTri.id, 0]]);
+  const cameFrom = new Map();
+  const heap = [[heuristic(startTri), startTri]];
+  const heapPush = (item) => {
+    heap.push(item);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent][0] <= heap[i][0]) break;
+      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      i = parent;
     }
+  };
+  const heapPop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const left = 2 * i + 1;
+        const right = left + 1;
+        let smallest = i;
+        if (left < heap.length && heap[left][0] < heap[smallest][0]) smallest = left;
+        if (right < heap.length && heap[right][0] < heap[smallest][0]) smallest = right;
+        if (smallest === i) break;
+        [heap[smallest], heap[i]] = [heap[i], heap[smallest]];
+        i = smallest;
+      }
+    }
+    return top;
+  };
+  const settled = new Set();
+  while (heap.length > 0) {
+    const [, current] = heapPop();
+    if (settled.has(current.id)) continue;
+    settled.add(current.id);
     if (campTriangles.has(current.id)) {
       const path = [current];
       let node = current;
@@ -139,78 +185,128 @@ function findPath(startTri, blockedExtra = null, penalties = null) {
         node = cameFrom.get(node.id);
         path.unshift(node);
       }
-      let cost = 0;
-      for (let i = 1; i < path.length; i += 1) {
-        cost += Math.hypot(path[i].centroid.x - path[i - 1].centroid.x,
-                           path[i].centroid.y - path[i - 1].centroid.y)
-          + Math.abs(path[i].centroid.y - camp.y) * 0.14;
-      }
-      return { path, cost };
+      return { path, cost: pathCost(path) };
     }
-    open.delete(current.id);
     for (const next of current.neighbors) {
       if (blocked(next) && !campTriangles.has(next.id)) continue;
-      // Slight preference for hugging the direct spawn->camp line, so the
-      // unobstructed guideline is the straight route and only real detours
-      // around walls earn a percentage share.
-      const deviation = Math.abs(next.centroid.y - camp.y);
-      const step = (Math.hypot(next.centroid.x - current.centroid.x,
-                               next.centroid.y - current.centroid.y)
-        + deviation * 0.14)
-        * (1 + (penalties?.get(next.id) || 0));
-      const g = gScore.get(current.id) + step;
+      if (bannedEdges && bannedEdges.has(`${current.id}>${next.id}`)) continue;
+      const g = gScore.get(current.id) + stepCost(current, next);
       if (g < (gScore.get(next.id) ?? Infinity)) {
         gScore.set(next.id, g);
         cameFrom.set(next.id, current);
-        open.set(next.id, g + heuristic(next));
+        heapPush([g + heuristic(next), next]);
       }
     }
   }
   return null;
 }
 
-const ROUTE_COLORS = ['#ffd75e', '#6ee7c8', '#ff9ecb', '#9fd8ff'];
-
-function candidateRoutes(startTri, blockedExtra = null) {
-  const routes = [];
-  const penalties = new Map();
+// Topological uniqueness: a route is unique by which side of each connected
+// wall component it passes (above/below), not by minor triangle variations.
+function wallComponents(blockedExtra) {
+  const blocked = triangles.filter((tri) => tri.wallLevel > 0
+    || (blockedExtra && blockedExtra.has(tri.id)));
+  const blockedIds = new Set(blocked.map((t) => t.id));
   const seen = new Set();
-  for (let iter = 0; iter < 14 && routes.length < 4; iter += 1) {
-    const found = findPath(startTri, blockedExtra, penalties);
-    if (!found) break;
-    const signature = found.path.map((t) => t.id).join(',');
-    for (const tri of found.path.slice(2, -2)) {
-      penalties.set(tri.id, (penalties.get(tri.id) || 0) + 2.2);
+  const components = [];
+  for (const tri of blocked) {
+    if (seen.has(tri.id)) continue;
+    const component = [];
+    const stack = [tri];
+    seen.add(tri.id);
+    while (stack.length > 0) {
+      const current = stack.pop();
+      component.push(current);
+      for (const next of current.neighbors) {
+        if (blockedIds.has(next.id) && !seen.has(next.id)) {
+          seen.add(next.id);
+          stack.push(next);
+        }
+      }
     }
-    if (seen.has(signature)) continue;
-    seen.add(signature);
-    if (routes.length > 0 && found.cost > routes[0].cost * 1.38 + 40) continue;
-    // Only keep routes that genuinely diverge, not minor zigzag variants:
-    // at most 65% shared triangles with any route already kept.
-    const ids = new Set(found.path.map((t) => t.id));
-    const tooSimilar = routes.some((route) => {
-      const shared = route.path.filter((t) => ids.has(t.id)).length;
-      return shared / Math.min(route.path.length, found.path.length) > 0.78;
+    components.push({
+      x: component.reduce((sum, t) => sum + t.centroid.x, 0) / component.length,
+      y: component.reduce((sum, t) => sum + t.centroid.y, 0) / component.length,
     });
-    if (tooSimilar) continue;
-    routes.push(found);
   }
-  if (routes.length === 0) return routes;
+  return components.sort((a, b) => a.x - b.x);
+}
+
+function corridorSignature(path, components) {
+  if (components.length === 0) return 'open';
+  const points = path.map((t) => t.centroid);
+  return components.map((component) => {
+    let y = camp.y;
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1];
+      const b = points[i];
+      if ((a.x <= component.x && b.x >= component.x)
+          || (a.x >= component.x && b.x <= component.x)) {
+        const t = b.x === a.x ? 0 : (component.x - a.x) / (b.x - a.x);
+        y = a.y + (b.y - a.y) * t;
+        break;
+      }
+    }
+    return y < component.y ? 'A' : 'B'; // above / below the wall component
+  }).join('');
+}
+
+// Find the shortest route for each unique signature: the unconstrained
+// route, plus routes forced to the other side of each wall component (and
+// combinations when there are few components) via temporary side barriers.
+function candidateRoutes(startTri, blockedExtra = null) {
+  const first = findPath(startTri, blockedExtra);
+  if (!first) return [];
+  const components = wallComponents(blockedExtra);
+  const routes = [first];
+  if (components.length > 0) {
+    const baseSignature = corridorSignature(first.path, components);
+    const assignments = new Set();
+    const flip = (sig, i) => sig.slice(0, i) + (sig[i] === 'A' ? 'B' : 'A') + sig.slice(i + 1);
+    for (let i = 0; i < components.length; i += 1) assignments.add(flip(baseSignature, i));
+    assignments.add(baseSignature.split('').map((c) => (c === 'A' ? 'B' : 'A')).join(''));
+    if (components.length <= 3) {
+      for (let mask = 0; mask < (1 << components.length); mask += 1) {
+        assignments.add(components.map((_, i) => ((mask >> i) & 1 ? 'A' : 'B')).join(''));
+      }
+    }
+    assignments.delete(baseSignature);
+    for (const assignment of assignments) {
+      const barriers = new Set(blockedExtra || []);
+      components.forEach((component, i) => {
+        for (const tri of triangles) {
+          if (Math.abs(tri.centroid.x - component.x) > 58) continue;
+          if (campTriangles.has(tri.id) || tri.id === spawnTriangle.id) continue;
+          // Assigned above: block the below side of the component, and vice versa.
+          if (assignment[i] === 'A' && tri.centroid.y > component.y + 8) barriers.add(tri.id);
+          if (assignment[i] === 'B' && tri.centroid.y < component.y - 8) barriers.add(tri.id);
+        }
+      });
+      const route = findPath(startTri, barriers);
+      if (!route) continue;
+      if (corridorSignature(route.path, components) !== assignment) continue;
+      if (route.cost > first.cost * 1.45 + 40) continue;
+      routes.push(route);
+    }
+  }
   routes.sort((a, b) => a.cost - b.cost);
+  const unique = routes.slice(0, 4);
   // Shortest route takes the largest share; the remainder splits among the
   // next-shortest by relative cost. 100% only when no other route exists.
-  const best = routes[0].cost;
+  const best = unique[0].cost;
   let total = 0;
-  for (const route of routes) {
+  for (const route of unique) {
     route.weight = (best / route.cost) ** 6;
     total += route.weight;
   }
-  for (const route of routes) route.percent = (route.weight / total) * 100;
-  const kept = routes.filter((route) => route.percent >= 3);
+  for (const route of unique) route.percent = (route.weight / total) * 100;
+  const kept = unique.filter((route) => route.percent >= 3);
   const keptTotal = kept.reduce((sum, route) => sum + route.percent, 0);
   for (const route of kept) route.percent = (route.percent / keptTotal) * 100;
   return kept;
 }
+
+const ROUTE_COLORS = ['#ffd75e', '#6ee7c8', '#ff9ecb', '#9fd8ff'];
 
 let guideRoutes = [];
 function refreshGuide() {
