@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tower Defense Grid — web-animations-playground</title>
+  <meta name="description" content="A 2D tower defense on a hexagon grid subdivided into triangles. Build wall pieces from connected triangles, even beyond the grid, and place towers on top of them.">
+  <link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+  <main id="app">
+    <header class="panel">
+      <h1>Tower Defense Grid</h1>
+      <p>Enemies head from the spawn portal to your camp
+         <span class="star">★</span> and are diverted by walls. The dashed
+         guidelines show their likely routes with percentages — equal
+         detours split 50/50 — and hovering a wall piece previews the
+         expected guidelines before you place it. The board
+         is hexagons subdivided into triangles. Wall pieces are any
+         combination of connected triangles — stamp a shape or drag to paint
+         your own — and they may extend beyond the hexagon grid. Placing a
+         piece on existing walls stacks them a level higher (colour shows
+         the level, up to 5). A tower can only stand on a wall triangle;
+         higher walls give it more range but create a deadzone beneath it
+         that it cannot hit.</p>
+      <div class="stats" role="status">
+        <span>Gold <strong id="gold">0</strong></span>
+        <span>Lives <strong id="lives">0</strong></span>
+        <span>Wave <strong id="wave">0</strong></span>
+        <span>Enemies <strong id="enemies">0</strong></span>
+      </div>
+      <div class="group" role="group" aria-label="Tool">
+        <span class="group-label">Tool</span>
+        <button type="button" data-tool="wall" aria-pressed="true">Wall · 6△</button>
+        <button type="button" data-tool="tower" aria-pressed="false">Tower · 70</button>
+        <button type="button" data-tool="erase" aria-pressed="false">Erase</button>
+      </div>
+      <div class="group" role="group" aria-label="Wall piece shape">
+        <span class="group-label">Piece</span>
+        <button type="button" data-piece="single" aria-pressed="true">Single △</button>
+        <button type="button" data-piece="pair" aria-pressed="false">Pair</button>
+        <button type="button" data-piece="triad" aria-pressed="false">Triad</button>
+        <button type="button" data-piece="quad" aria-pressed="false">Quad</button>
+        <button type="button" data-piece="hexagon" aria-pressed="false">Hexagon</button>
+        <button type="button" id="rotate">Rotate ⟳</button>
+      </div>
+      <div class="group">
+        <button type="button" id="start-wave">Start wave</button>
+        <button type="button" id="pause" aria-pressed="false">Pause</button>
+        <button type="button" id="speed" aria-pressed="false">2× speed</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+      <p id="message" role="status"></p>
+    </header>
+    <section id="stage">
+      <canvas id="game" width="1160" height="900"
+              aria-label="Tower defense board: hexagon grid subdivided into triangles, spawn portal on the left, star camp in the centre"></canvas>
+    </section>
+    <noscript><p class="noscript">This page needs JavaScript to play.</p></noscript>
+  </main>
+  <script src="main.js?v=7"></script>
+</body>
+</html>

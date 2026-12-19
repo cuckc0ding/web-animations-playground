@@ -11,3 +11,6 @@ Experiments with web animation, published with GitHub Pages.
   sections (head, upper body, bust, belly, hips, legs), each with arrows
   to rotate between shapes and sizes.
   Live: <https://cuckc0ding.github.io/web-animations-playground/build-your-doll/>
+- [Tower Defense Grid](tower-defense-grid/) — a 2D tower defense on a
+  hexagon grid subdivided into triangles; wall pieces are connected
+  triangles (also beyond the grid) and towers stand on wall triangles.
