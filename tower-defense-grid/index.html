@@ -5,18 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tower Defense Grid — web-animations-playground</title>
   <meta name="description" content="A 2D tower defense on a hexagon grid subdivided into triangles. Build wall pieces from connected triangles, even beyond the grid, and place towers on top of them.">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <main id="app">
     <header class="panel">
       <h1>Tower Defense Grid</h1>
-      <p>Enemies follow the dashed guide line from the spawn portal to your
-         camp <span class="star">★</span>. The board is hexagons subdivided
-         into triangles. Wall pieces are any combination of connected
-         triangles — stamp a shape or drag to paint your own — and they may
-         extend beyond the hexagon grid. A tower can only stand on a wall
-         triangle. Walls may not seal the path completely.</p>
+      <p>Enemies walk the direct dashed guide line from the spawn portal to
+         your camp <span class="star">★</span>, ignoring the grid. The board
+         is hexagons subdivided into triangles. Wall pieces are any
+         combination of connected triangles — stamp a shape or drag to paint
+         your own — and they may extend beyond the hexagon grid. Placing a
+         piece on existing walls stacks them a level higher (colour shows
+         the level, up to 5). A tower can only stand on a wall triangle;
+         higher walls give it more range but create a deadzone beneath it
+         that it cannot hit.</p>
       <div class="stats" role="status">
         <span>Gold <strong id="gold">0</strong></span>
         <span>Lives <strong id="lives">0</strong></span>
@@ -52,6 +55,6 @@
     </section>
     <noscript><p class="noscript">This page needs JavaScript to play.</p></noscript>
   </main>
-  <script src="main.js?v=1"></script>
+  <script src="main.js?v=2"></script>
 </body>
 </html>

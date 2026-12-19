@@ -1,9 +1,11 @@
 // Tower Defense Grid — 2D tower defense on a hexagon grid subdivided into
 // triangles. Wall pieces are any combination of connected triangles (stamp a
 // shape or drag-paint), may extend beyond the hexagon grid, and a tower can
-// only be placed on a wall triangle. Enemies pathfind (A*) over the triangle
-// graph from the spawn portal to the star camp; the dashed guide line shows
-// their current route. Walls may not seal the route completely.
+// only be placed on a wall triangle. Enemies walk the direct line from the
+// spawn portal to the star camp, ignoring the grid; the dashed guide line is
+// that straight route. Wall pieces stack: placing on an existing wall raises
+// its level (colour-coded), and a tower on a higher wall shoots further but
+// cannot hit enemies in the deadzone beneath it.
 
 'use strict';
 
@@ -54,7 +56,7 @@ for (let q = -EXT_RADIUS; q <= EXT_RADIUS; q += 1) {
         points: [a, b, c],
         centroid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 },
         neighbors: [],
-        wall: false,
+        wallLevel: 0,
         tower: null,
       };
       hex.triangles.push(tri);
@@ -103,56 +105,22 @@ const protectedTriangles = new Set([
   ...spawnTriangle.neighbors.map((t) => t.id),
 ]);
 
-// --- Pathfinding (A* over triangle centroids) ---------------------------------
-
-function findPath(startTri, blockedExtra = null) {
-  const blocked = (tri) => tri.wall || (blockedExtra && blockedExtra.has(tri.id));
-  if (blocked(startTri)) return null;
-  const open = new Map([[startTri.id, 0]]);
-  const cameFrom = new Map();
-  const gScore = new Map([[startTri.id, 0]]);
-  const heuristic = (tri) => Math.hypot(tri.centroid.x - camp.x, tri.centroid.y - camp.y);
-  while (open.size > 0) {
-    let current = null;
-    let bestF = Infinity;
-    for (const [id, f] of open) {
-      if (f < bestF) { bestF = f; current = triangles[id]; }
-    }
-    if (campTriangles.has(current.id)) {
-      const path = [current];
-      let node = current;
-      while (cameFrom.has(node.id)) {
-        node = cameFrom.get(node.id);
-        path.unshift(node);
-      }
-      return path;
-    }
-    open.delete(current.id);
-    for (const next of current.neighbors) {
-      if (blocked(next) && !campTriangles.has(next.id)) continue;
-      const g = gScore.get(current.id)
-        + Math.hypot(next.centroid.x - current.centroid.x,
-                     next.centroid.y - current.centroid.y);
-      if (g < (gScore.get(next.id) ?? Infinity)) {
-        gScore.set(next.id, g);
-        cameFrom.set(next.id, current);
-        open.set(next.id, g + heuristic(next));
-      }
-    }
-  }
-  return null;
-}
-
-let guidePath = findPath(spawnTriangle);
-function refreshGuide() {
-  guidePath = findPath(spawnTriangle);
-}
-
 // --- Game state -----------------------------------------------------------------
 
-const WALL_COST = 6;
+const WALL_COST = 6; // per triangle, per level
+const MAX_WALL_LEVEL = 5;
+const WALL_COLORS = ['#8a6f4d', '#c47b3a', '#c94f38', '#8e4fa3', '#e3b93e'];
 const TOWER_COST = 70;
-const TOWER_RANGE = 150;
+const TOWER_RANGE = 150; // at wall level 1
+const RANGE_PER_LEVEL = 38;
+const DEADZONE_PER_LEVEL = 30; // level 1 has no deadzone
+
+function towerRange(tri) {
+  return TOWER_RANGE + RANGE_PER_LEVEL * (tri.wallLevel - 1);
+}
+function towerDeadzone(tri) {
+  return DEADZONE_PER_LEVEL * (tri.wallLevel - 1);
+}
 const TOWER_DAMAGE = 14;
 const TOWER_INTERVAL = 0.55;
 
@@ -174,6 +142,7 @@ const state = {
   hover: null, // triangle under cursor
   hoverPoint: null,
   painting: false,
+  paintedThisDrag: new Set(),
   message: '',
 };
 
@@ -227,29 +196,25 @@ function pieceTriangles(seed, point) {
 
 function wallPlacement(seed, point) {
   const cells = pieceTriangles(seed, point);
-  const fresh = cells.filter((tri) => !tri.wall);
-  const cost = fresh.length * WALL_COST;
-  let ok = fresh.length > 0 && cost <= state.gold;
+  const raisable = cells.filter((tri) => tri.wallLevel < MAX_WALL_LEVEL);
+  const cost = raisable.length * WALL_COST;
+  let ok = raisable.length > 0 && cost <= state.gold;
   let reason = '';
   if (cells.some((tri) => protectedTriangles.has(tri.id))) {
     ok = false; reason = 'Cannot build on the camp or the spawn portal.';
-  } else if (fresh.length === 0) {
-    ok = false; reason = 'Already walled there.';
+  } else if (raisable.length === 0) {
+    ok = false; reason = `Already at max wall level ${MAX_WALL_LEVEL}.`;
   } else if (cost > state.gold) {
     ok = false; reason = `Not enough gold (piece costs ${cost}).`;
-  } else if (!findPath(spawnTriangle, new Set(fresh.map((t) => t.id)))) {
-    ok = false; reason = 'That would seal the path to the camp.';
   }
-  return { cells, fresh, cost, ok, reason };
+  return { cells, raisable, cost, ok, reason };
 }
 
 function placeWall(seed, point) {
-  const { fresh, cost, ok, reason } = wallPlacement(seed, point);
+  const { raisable, cost, ok, reason } = wallPlacement(seed, point);
   if (!ok) { if (reason) setMessage(reason); return false; }
-  for (const tri of fresh) tri.wall = true;
+  for (const tri of raisable) tri.wallLevel += 1;
   state.gold -= cost;
-  refreshGuide();
-  rerouteEnemies();
   setMessage('');
   syncHud();
   return true;
@@ -257,7 +222,7 @@ function placeWall(seed, point) {
 
 function placeTower(tri) {
   if (!tri) return;
-  if (!tri.wall) { setMessage('A tower needs a wall piece below it.'); return; }
+  if (tri.wallLevel === 0) { setMessage('A tower needs a wall piece below it.'); return; }
   if (tri.tower) { setMessage('That wall triangle already has a tower.'); return; }
   if (state.gold < TOWER_COST) { setMessage(`Not enough gold (tower costs ${TOWER_COST}).`); return; }
   state.gold -= TOWER_COST;
@@ -271,31 +236,14 @@ function erase(tri) {
   if (tri.tower) {
     tri.tower = null;
     state.gold += Math.floor(TOWER_COST / 2);
-  } else if (tri.wall) {
-    tri.wall = false;
+  } else if (tri.wallLevel > 0) {
+    tri.wallLevel -= 1;
     state.gold += Math.floor(WALL_COST / 2);
-    refreshGuide();
-    rerouteEnemies();
   }
   syncHud();
 }
 
 // --- Enemies and combat -----------------------------------------------------------
-
-function rerouteEnemies() {
-  for (const enemy of state.enemies) {
-    const node = nearestTriangle(enemy);
-    const start = node.wall
-      ? node.neighbors.find((t) => !t.wall) || spawnTriangle
-      : node;
-    const path = findPath(start);
-    if (path) {
-      enemy.path = [{ x: enemy.x, y: enemy.y },
-                    ...path.map((t) => t.centroid), camp];
-      enemy.pathIndex = 1;
-    }
-  }
-}
 
 function startWave() {
   if (state.waveActive || state.over) return;
@@ -309,9 +257,8 @@ function startWave() {
 
 function spawnEnemy() {
   const hp = Math.round(34 * (1.32 ** (state.wave - 1)) + state.wave * 6);
-  const path = guidePath
-    ? [spawn, ...guidePath.map((t) => t.centroid), camp]
-    : [spawn, camp];
+  // Direct line to the camp, ignoring the grid layout entirely.
+  const path = [spawn, camp];
   state.enemies.push({
     x: spawn.x,
     y: spawn.y,
@@ -369,7 +316,8 @@ function update(dt) {
     for (const enemy of state.enemies) {
       if (enemy.hp <= 0) continue;
       const dist = Math.hypot(enemy.x - tri.centroid.x, enemy.y - tri.centroid.y);
-      if (dist <= TOWER_RANGE && (!target || enemy.progress > target.progress)) {
+      if (dist <= towerRange(tri) && dist >= towerDeadzone(tri)
+          && (!target || enemy.progress > target.progress)) {
         target = enemy;
       }
     }
@@ -487,34 +435,37 @@ function draw(time) {
     ctx.stroke();
   }
 
-  // Guide line: spawn -> current enemy route -> camp.
-  if (guidePath) {
-    ctx.beginPath();
-    ctx.moveTo(spawn.x, spawn.y);
-    for (const tri of guidePath) ctx.lineTo(tri.centroid.x, tri.centroid.y);
-    ctx.lineTo(camp.x, camp.y);
-    ctx.strokeStyle = 'rgba(255,215,94,0.75)';
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([9, 8]);
-    ctx.lineDashOffset = -(time / 28) % 17;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  // Guide line: the direct spawn -> camp route enemies walk.
+  ctx.beginPath();
+  ctx.moveTo(spawn.x, spawn.y);
+  ctx.lineTo(camp.x, camp.y);
+  ctx.strokeStyle = 'rgba(255,215,94,0.75)';
+  ctx.lineWidth = 2.4;
+  ctx.setLineDash([9, 8]);
+  ctx.lineDashOffset = -(time / 28) % 17;
+  ctx.stroke();
+  ctx.setLineDash([]);
 
   // Wall triangles, with a heavier outline where the piece meets open ground.
   for (const tri of triangles) {
-    if (!tri.wall) continue;
+    if (tri.wallLevel === 0) continue;
     tracePath(tri.points);
-    ctx.fillStyle = tri.hex.dist <= BOARD_RADIUS ? '#8a6f4d' : '#77603f';
+    ctx.fillStyle = WALL_COLORS[tri.wallLevel - 1];
     ctx.fill();
-    ctx.strokeStyle = 'rgba(60,44,26,0.8)';
+    ctx.strokeStyle = 'rgba(40,28,16,0.85)';
     ctx.lineWidth = 1;
     ctx.stroke();
+    if (tri.wallLevel > 1 && !tri.tower) {
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(tri.wallLevel), tri.centroid.x, tri.centroid.y + 4);
+    }
   }
   ctx.strokeStyle = '#e8cf9f';
   ctx.lineWidth = 2.2;
   for (const tri of triangles) {
-    if (!tri.wall) continue;
+    if (tri.wallLevel === 0) continue;
     for (let i = 0; i < 3; i += 1) {
       const a = tri.points[i];
       const b = tri.points[(i + 1) % 3];
@@ -522,7 +473,7 @@ function draw(time) {
         const keys = n.points.map(keyOf);
         return keys.includes(keyOf(a)) && keys.includes(keyOf(b));
       });
-      if (!neighbour || !neighbour.wall) {
+      if (!neighbour || neighbour.wallLevel === 0) {
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -542,14 +493,26 @@ function draw(time) {
       }
     } else if (state.tool === 'tower') {
       tracePath(state.hover.points);
-      ctx.fillStyle = state.hover.wall && !state.hover.tower
+      ctx.fillStyle = state.hover.wallLevel > 0 && !state.hover.tower
         ? 'rgba(110,231,200,0.45)' : 'rgba(255,90,90,0.45)';
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(state.hover.centroid.x, state.hover.centroid.y, TOWER_RANGE, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(110,231,200,0.35)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
+      if (state.hover.wallLevel > 0) {
+        ctx.beginPath();
+        ctx.arc(state.hover.centroid.x, state.hover.centroid.y,
+                towerRange(state.hover), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(110,231,200,0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        const dead = towerDeadzone(state.hover);
+        if (dead > 0) {
+          ctx.beginPath();
+          ctx.arc(state.hover.centroid.x, state.hover.centroid.y, dead, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,90,90,0.13)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,90,90,0.55)';
+          ctx.stroke();
+        }
+      }
     } else {
       tracePath(state.hover.points);
       ctx.fillStyle = 'rgba(255,90,90,0.4)';
@@ -562,7 +525,7 @@ function draw(time) {
     if (!tri.tower) continue;
     const { x, y } = tri.centroid;
     ctx.beginPath();
-    ctx.arc(x, y, 13, 0, Math.PI * 2);
+    ctx.arc(x, y, 11 + tri.wallLevel * 1.6, 0, Math.PI * 2);
     ctx.fillStyle = '#2e4a66';
     ctx.fill();
     ctx.strokeStyle = '#9fd8ff';
@@ -662,7 +625,14 @@ function triangleAt(point) {
 function applyTool(point) {
   const tri = triangleAt(point);
   if (!tri || state.over) return;
-  if (state.tool === 'wall') placeWall(tri, point);
+  if (state.tool === 'wall') {
+    // One level per drag per triangle; click again to stack higher.
+    const cells = pieceTriangles(tri, point);
+    if (cells.every((cell) => state.paintedThisDrag.has(cell.id))) return;
+    if (placeWall(tri, point)) {
+      for (const cell of cells) state.paintedThisDrag.add(cell.id);
+    }
+  }
   else if (state.tool === 'tower') placeTower(tri);
   else erase(tri);
 }
@@ -677,6 +647,7 @@ canvas.addEventListener('pointermove', (event) => {
 canvas.addEventListener('pointerdown', (event) => {
   const point = canvasPoint(event);
   state.painting = true;
+  state.paintedThisDrag.clear();
   canvas.setPointerCapture(event.pointerId);
   applyTool(point);
 });
@@ -732,12 +703,11 @@ document.getElementById('speed').addEventListener('click', (event) => {
   event.currentTarget.setAttribute('aria-pressed', String(state.speed === 2));
 });
 document.getElementById('reset').addEventListener('click', () => {
-  for (const tri of triangles) { tri.wall = false; tri.tower = null; }
+  for (const tri of triangles) { tri.wallLevel = 0; tri.tower = null; }
   Object.assign(state, {
     gold: 240, lives: 20, wave: 0, enemies: [], projectiles: [],
     spawning: 0, waveActive: false, over: false, paused: false,
   });
-  refreshGuide();
   setMessage('Build walls, put towers on them, then start wave 1.');
   syncHud();
 });
@@ -753,7 +723,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-refreshGuide();
 setMessage('Build walls, put towers on them, then start wave 1.');
 syncHud();
 requestAnimationFrame(frame);
