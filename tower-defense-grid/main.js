@@ -201,7 +201,7 @@ function candidateRoutes(startTri, blockedExtra = null) {
     total += route.weight;
   }
   for (const route of routes) route.percent = (route.weight / total) * 100;
-  const kept = routes.filter((route) => route.percent >= 4);
+  const kept = routes.filter((route) => route.percent >= 8);
   const keptTotal = kept.reduce((sum, route) => sum + route.percent, 0);
   for (const route of kept) route.percent = (route.percent / keptTotal) * 100;
   return kept;
@@ -593,20 +593,22 @@ function draw(time) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     if (routesToDraw.length > 1 || state.previewRoutes) {
-      const mid = route.path[Math.floor(route.path.length / 2)].centroid;
+      const mid = route.path[Math.floor(route.path.length * 0.62)].centroid;
+      // Offset the label away from the centreline so split routes don't overlap.
+      const labelY = mid.y + (mid.y >= camp.y ? 30 : -14);
       const label = `${Math.round(route.percent)}%`;
       ctx.font = '700 14px system-ui, sans-serif';
       const w = ctx.measureText(label).width + 12;
       ctx.fillStyle = 'rgba(10,14,20,0.82)';
       ctx.beginPath();
-      ctx.roundRect(mid.x - w / 2, mid.y - 26, w, 20, 10);
+      ctx.roundRect(mid.x - w / 2, labelY - 14, w, 20, 10);
       ctx.fill();
       ctx.strokeStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.fillStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
       ctx.textAlign = 'center';
-      ctx.fillText(label, mid.x, mid.y - 12);
+      ctx.fillText(label, mid.x, labelY);
     }
   });
 
