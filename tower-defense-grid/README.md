@@ -7,8 +7,9 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
 - Enemies spawn at the red portal on the left and head for the camp, marked
   with a gold star ★ in the centre. Walls divert them: several candidate
   routes around the walls are computed and drawn as dashed guidelines, each
-  labelled with the percentage of enemies expected to take it (softmax over
-  route cost, so equal detours split 50/50). Each enemy picks a route by
+  labelled with the percentage of enemies expected to take it (unique
+  routes by which side of each wall component they pass; shortest route
+  takes the largest share, equal detours split 50/50). Each enemy picks a route by
   those percentages. Hovering a wall piece updates the guidelines to the
   expected routes with that piece placed, before you commit. A placement
   that would seal every route is rejected.
@@ -27,6 +28,12 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
   it cannot hit anything. Stacking more wall under an existing tower raises
   it too. They shoot the enemy furthest along the path within their
   range ring.
+- **Cover**: towers cannot shoot through other towers. A wall segment in
+  the firing line fully covers the target — a tower not directly on the
+  border of its wall cannot shoot over the wall in front of it — unless
+  the tower's wall is at least 2 levels higher than the blocking segment,
+  in which case it deals 25% damage, +12.5% for every additional level
+  of height advantage.
 - **Erase** refunds half. Keys `1`/`2`/`3` switch Wall/Tower/Erase.
 - Waves scale in count, health and speed; kills pay gold, clearing a wave
   pays a bonus, and each enemy reaching the camp costs a life.

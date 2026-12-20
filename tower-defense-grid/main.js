@@ -342,6 +342,53 @@ function towerRange(tri) {
 function towerDeadzone(tri) {
   return DEADZONE_PER_LEVEL * (tri.wallLevel - 1);
 }
+// --- Cover -------------------------------------------------------------------
+// Segment vs triangle intersection (for line-of-sight checks).
+function segmentIntersectsTriangle(a, b, points) {
+  const orient = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const inside = (p) => {
+    const d1 = orient(points[0], points[1], p);
+    const d2 = orient(points[1], points[2], p);
+    const d3 = orient(points[2], points[0], p);
+    return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+  };
+  if (inside(a) || inside(b)) return true;
+  const segmentsCross = (p1, p2, p3, p4) => {
+    const d1 = orient(p3, p4, p1);
+    const d2 = orient(p3, p4, p2);
+    const d3 = orient(p1, p2, p3);
+    const d4 = orient(p1, p2, p4);
+    return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+  };
+  for (let i = 0; i < 3; i += 1) {
+    if (segmentsCross(a, b, points[i], points[(i + 1) % 3])) return true;
+  }
+  return false;
+}
+
+// Damage factor for a tower shooting at a point, given cover:
+// - another tower in the line of fire blocks the shot completely;
+// - a wall segment in the firing line fully covers the target (a tower not
+//   on the border of its wall cannot shoot over the wall in front of it)
+//   unless the tower's wall is at least 2 levels higher than the highest
+//   blocking segment: then 25% damage, +12.5% per additional level.
+function coverFactor(towerTri, targetPoint) {
+  const from = towerTri.centroid;
+  let blockingLevel = 0;
+  for (const tri of triangles) {
+    if (tri === towerTri) continue;
+    if (tri.tower && segmentIntersectsTriangle(from, targetPoint, tri.points)) return 0;
+    if (tri.wallLevel > blockingLevel
+        && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
+      blockingLevel = tri.wallLevel;
+    }
+  }
+  if (blockingLevel === 0) return 1;
+  const heightAdvantage = towerTri.wallLevel - blockingLevel;
+  if (heightAdvantage < 2) return 0;
+  return Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125);
+}
+
 const TOWER_DAMAGE = 14;
 const TOWER_INTERVAL = 0.55;
 
@@ -559,12 +606,16 @@ function update(dt) {
     if (!tower) continue;
     tower.cooldown -= dt;
     let target = null;
+    let targetFactor = 0;
     for (const enemy of state.enemies) {
       if (enemy.hp <= 0) continue;
       const dist = Math.hypot(enemy.x - tri.centroid.x, enemy.y - tri.centroid.y);
-      if (dist <= towerRange(tri) && dist >= towerDeadzone(tri)
-          && (!target || enemy.progress > target.progress)) {
+      if (dist > towerRange(tri) || dist < towerDeadzone(tri)) continue;
+      const factor = coverFactor(tri, enemy);
+      if (factor <= 0) continue; // fully covered / blocked by another tower
+      if (!target || enemy.progress > target.progress) {
         target = enemy;
+        targetFactor = factor;
       }
     }
     if (target) {
@@ -572,7 +623,7 @@ function update(dt) {
       if (tower.cooldown <= 0) {
         tower.cooldown = TOWER_INTERVAL;
         state.projectiles.push({
-          x: tri.centroid.x, y: tri.centroid.y, target, damage: TOWER_DAMAGE,
+          x: tri.centroid.x, y: tri.centroid.y, target, damage: TOWER_DAMAGE * targetFactor,
         });
       }
     }
