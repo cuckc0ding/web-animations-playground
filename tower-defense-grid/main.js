@@ -491,7 +491,7 @@ function computeCoverMap(towerTri) {
         + (tri.centroid.y - from.y) * dir.y;
       if (dist <= 0) continue;
       blockingLevel = Math.max(blockingLevel, level);
-      if (level > towerTri.wallLevel) {
+      if (!tri.tower && level > towerTri.wallLevel) {
         hardDistance = Math.min(hardDistance, dist);
       }
     }
@@ -501,13 +501,10 @@ function computeCoverMap(towerTri) {
       let hard = 0;
       if (hardDistance <= ringOuter) {
         factor = 0; hard = 1; // band at/after the blocking segment
-      } else if (j === radialBins - 1 || blockingLevel === 0) {
-        factor = 1; // furthest ring exposed / no cover in this direction
-      } else if (blockingLevel >= towerTri.wallLevel) {
-        factor = 0; // full cover
+      } else if (j < towerTri.wallLevel - 1) {
+        factor = 0; // deadzone bands (drawn dark red)
       } else {
-        factor = Math.min(1,
-          0.25 + 0.125 * (towerTri.wallLevel - blockingLevel - 1));
+        factor = 1; // full damage beyond the deadzone bands
       }
       factors[i * radialBins + j] = factor;
       hardBlocks[i * radialBins + j] = hard;
