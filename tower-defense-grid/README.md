@@ -34,9 +34,10 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
   the gun blocks completely, one at the same level gives full cover, and
   only a gun above the blocking wall shoots over it with partial cover:
   25% damage one level above, +12.5% per additional level. Another tower
-  in the line counts as a blocking segment of height its wall level + 2. An enemy close to the blocking wall is exposed
-  again: within one triangle of a level-1 wall (two triangles of a
-  level-2 wall, and so on) shooting resumes at full damage.
+  in the line counts as a blocking segment of height its wall level + 2,
+  so shooting through a tower does not work, while a shot through the
+  gap between two towers is full damage. The furthest crosshair ring is
+  always exposed unless completely blocked.
 - **Erase** refunds half. Keys `1`/`2`/`3` switch Wall/Tower/Erase.
 - Waves scale in count, health and speed; kills pay gold, clearing a wave
   pays a bonus, and each enemy reaching the camp costs a life.

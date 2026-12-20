@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tower Defense Grid — web-animations-playground</title>
   <meta name="description" content="A 2D tower defense on a hexagon grid subdivided into triangles. Build wall pieces from connected triangles, even beyond the grid, and place towers on top of them.">
-  <link rel="stylesheet" href="style.css?v=32">
+  <link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
   <main id="app">
@@ -48,7 +48,7 @@
          your own — and they may extend beyond the hexagon grid. Placing a
          piece on existing walls stacks them a level higher (colour shows
          the level, up to 5). A tower can only stand on a wall triangle;
-         higher walls give it more range but create a deadzone beneath it; towers cannot shoot through other towers, and a wall in the firing line higher than the gun blocks completely, at the same level gives full cover, and only a gun above the wall shoots over it with partial cover (25% damage, +12.5% per extra level), and enemies within one triangle per wall level of the blocking wall are exposed again
+         higher walls give it more range but create a deadzone beneath it; a wall or tower in the firing line higher than the gun blocks completely, at the same level gives full cover, and only a gun above it shoots over with partial cover (25% damage, +12.5% per extra level); shots through a gap between towers are full damage, and the furthest ring is always exposed
          that it cannot hit.</p>
       <p id="message" role="status"></p>
     </header>
@@ -68,6 +68,6 @@
     </section>
     <noscript><p class="noscript">This page needs JavaScript to play.</p></noscript>
   </main>
-  <script src="main.js?v=32"></script>
+  <script src="main.js?v=34"></script>
 </body>
 </html>

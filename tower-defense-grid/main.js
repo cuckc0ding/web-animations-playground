@@ -345,6 +345,14 @@ function towerDeadzone(tri) {
   return (towerRange(tri) / rings) * (tri.wallLevel - 1);
 }
 // --- Cover -------------------------------------------------------------------
+// One cover model, in computeCoverMap below: per direction, the highest
+// blocking segment along the ray (wall level, or wall level + 2 for a
+// tower) decides the rings — higher than the gun (gun at its wall level)
+// completely blocks from that segment outward, equal gives full cover,
+// lower gives partial cover (25% + 12.5% per level), a clear line (e.g.
+// through the gap between two towers) is full damage, and the furthest
+// ring is always exposed unless completely blocked. Deadzone rings
+// (one per level above 1) cannot be shot into at all.
 // Segment vs triangle intersection (for line-of-sight checks).
 function segmentIntersectsTriangle(a, b, points) {
   // Sample along the segment: robust for lines grazing corners/edges,
@@ -364,95 +372,6 @@ function segmentIntersectsTriangle(a, b, points) {
     if (inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return true;
   }
   return false;
-}
-
-// Damage factor for a tower shooting at a point, given cover:
-// - another tower in the line of fire counts as a blocking segment of
-//   height its wall level + 2 (tower height), so a much higher tower can
-//   shoot over a lower one with partial cover, but not vice versa;
-// - the gun sits at its wall level: a blocking wall higher than that
-//   completely blocks the shot, and a blocking wall at the same level
-//   gives full cover. Only a gun above the blocking wall shoots over it
-//   with partial cover: 25% damage one level above, +12.5% per
-//   additional level. (The tower's two-level height counts when it is
-//   the blocking segment for another tower.)
-// - but an enemy close to the blocking wall is exposed again: within one
-//   triangle of a level-1 wall (two triangles of a level-2 wall, and so
-//   on) shooting resumes at full damage in that direction.
-function coverInfo(towerTri, targetPoint) {
-  const from = towerTri.centroid;
-  let blockingLevel = 0;
-  let blockingTri = null;
-  for (const tri of triangles) {
-    if (tri === towerTri) continue;
-    // Quick reject: triangle too far from the firing line to intersect it.
-    const minX = Math.min(from.x, targetPoint.x) - R;
-    const maxX = Math.max(from.x, targetPoint.x) + R;
-    const minY = Math.min(from.y, targetPoint.y) - R;
-    const maxY = Math.max(from.y, targetPoint.y) + R;
-    if (tri.centroid.x < minX || tri.centroid.x > maxX
-        || tri.centroid.y < minY || tri.centroid.y > maxY) continue;
-    // Blocking height: wall level, or wall level + 2 for a tower on it.
-    const triBlockingLevel = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
-    if (triBlockingLevel > 0 && triBlockingLevel >= blockingLevel
-        && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
-      // Highest blocking segment; among equals, the one nearest the target.
-      if (triBlockingLevel > blockingLevel || !blockingTri
-          || Math.hypot(tri.centroid.x - targetPoint.x, tri.centroid.y - targetPoint.y)
-             < Math.hypot(blockingTri.centroid.x - targetPoint.x,
-                          blockingTri.centroid.y - targetPoint.y)) {
-        blockingLevel = triBlockingLevel;
-        blockingTri = tri;
-      }
-    }
-  }
-  if (blockingLevel === 0) return { factor: 1, hardBlock: false };
-  // Enemy at the foot of the blocking wall is exposed: within one triangle
-  // per wall level beyond the wall along the firing line, shooting resumes
-  // at full damage. An enemy merely beside the wall (e.g. exactly north or
-  // south of the tower) is not exposed: the blocking segment must lie
-  // between tower and enemy, roughly aligned with the shot.
-  const distanceToWall = Math.hypot(blockingTri.centroid.x - targetPoint.x,
-                                    blockingTri.centroid.y - targetPoint.y);
-  const toBlocking = {
-    x: blockingTri.centroid.x - from.x,
-    y: blockingTri.centroid.y - from.y,
-  };
-  const blockingToTarget = {
-    x: targetPoint.x - blockingTri.centroid.x,
-    y: targetPoint.y - blockingTri.centroid.y,
-  };
-  const alignment = (toBlocking.x * blockingToTarget.x
-                     + toBlocking.y * blockingToTarget.y)
-    / (Math.hypot(toBlocking.x, toBlocking.y) * Math.max(1, distanceToWall));
-  if (!blockingTri.tower && distanceToWall <= blockingTri.wallLevel * R && alignment > 0.85) {
-    return { factor: 1, hardBlock: false };
-  }
-  // The gun is at its wall level: a higher blocking wall blocks
-  // completely, an equal one gives full cover, and only a gun above the
-  // blocking wall shoots over it with partial cover.
-  if (blockingLevel > towerTri.wallLevel) {
-    return { factor: 0, hardBlock: true };
-  }
-  // The furthest ring of the crosshair layout (full height + 1 rings) is
-  // exposed: full damage there despite cover, unless completely blocked.
-  const rings = towerTri.wallLevel + 2 + 1;
-  const range = towerRange(towerTri);
-  const distance = Math.hypot(targetPoint.x - from.x, targetPoint.y - from.y);
-  if (distance > range - range / rings) {
-    return { factor: 1, hardBlock: false };
-  }
-  if (blockingLevel === towerTri.wallLevel) {
-    return { factor: 0, hardBlock: false }; // full cover
-  }
-  return {
-    factor: Math.min(1, 0.25 + 0.125 * (towerTri.wallLevel - blockingLevel - 1)),
-    hardBlock: false,
-  };
-}
-
-function coverFactor(towerTri, targetPoint) {
-  return coverInfo(towerTri, targetPoint).factor;
 }
 
 // Precomputed firing map per tower: cover factor by angular slice and
@@ -480,8 +399,10 @@ function computeCoverMap(towerTri) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
     const dir = { x: Math.cos(angle), y: Math.sin(angle) };
     const end = { x: from.x + dir.x * range, y: from.y + dir.y * range };
-    let blockingLevel = 0;
-    let hardDistance = Infinity;
+    // Blocking segments along this ray, nearest first. A ring is only
+    // covered by segments at or before it: the open gap before a wall or
+    // tower is full damage, cover starts at the segment itself.
+    const segments = [];
     for (const tri of triangles) {
       if (tri === towerTri) continue;
       const level = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
@@ -490,21 +411,30 @@ function computeCoverMap(towerTri) {
       const dist = (tri.centroid.x - from.x) * dir.x
         + (tri.centroid.y - from.y) * dir.y;
       if (dist <= 0) continue;
-      blockingLevel = Math.max(blockingLevel, level);
-      if (!tri.tower && level > towerTri.wallLevel) {
-        hardDistance = Math.min(hardDistance, dist);
-      }
+      segments.push({ level, dist });
     }
+    segments.sort((a, b) => a.dist - b.dist);
     for (let j = 0; j < radialBins; j += 1) {
       const ringOuter = (j + 1) * ringWidth;
+      let blockingLevel = 0;
+      for (const seg of segments) {
+        if (seg.dist > ringOuter) break;
+        blockingLevel = Math.max(blockingLevel, seg.level);
+      }
       let factor;
       let hard = 0;
-      if (hardDistance <= ringOuter) {
-        factor = 0; hard = 1; // band at/after the blocking segment
+      if (blockingLevel > towerTri.wallLevel) {
+        factor = 0; hard = 1; // segment higher than the gun, at/before ring
       } else if (j < towerTri.wallLevel - 1) {
         factor = 0; // deadzone bands (drawn dark red)
+      } else if (j === radialBins - 1 || blockingLevel === 0) {
+        factor = 1; // furthest ring exposed / clear line (e.g. the gap)
+      } else if (blockingLevel >= towerTri.wallLevel) {
+        factor = 0; // full cover: blocking segment at gun level
       } else {
-        factor = 1; // full damage beyond the deadzone bands
+        // Partial cover: gun above the blocking segment.
+        factor = Math.min(1,
+          0.25 + 0.125 * (towerTri.wallLevel - blockingLevel - 1));
       }
       factors[i * radialBins + j] = factor;
       hardBlocks[i * radialBins + j] = hard;
