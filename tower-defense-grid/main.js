@@ -261,31 +261,35 @@ function candidateRoutes(startTri, blockedExtra = null) {
   const routes = [first];
   if (components.length > 0) {
     const baseSignature = corridorSignature(first.path, components);
-    const assignments = new Set();
-    const flip = (sig, i) => sig.slice(0, i) + (sig[i] === 'A' ? 'B' : 'A') + sig.slice(i + 1);
-    for (let i = 0; i < components.length; i += 1) assignments.add(flip(baseSignature, i));
-    assignments.add(baseSignature.split('').map((c) => (c === 'A' ? 'B' : 'A')).join(''));
-    if (components.length <= 3) {
-      for (let mask = 0; mask < (1 << components.length); mask += 1) {
-        assignments.add(components.map((_, i) => ((mask >> i) & 1 ? 'A' : 'B')).join(''));
-      }
+    // Try forcing routes to the other side of one component, pairs of
+    // components, and all components. Only the flipped components get side
+    // barriers; the rest of the route may choose sides freely, and any
+    // resulting signature that is new counts as a unique route.
+    const flipSets = [];
+    for (let i = 0; i < components.length; i += 1) flipSets.push([i]);
+    for (let i = 0; i < components.length; i += 1) {
+      for (let j = i + 1; j < components.length; j += 1) flipSets.push([i, j]);
     }
-    assignments.delete(baseSignature);
-    for (const assignment of assignments) {
+    flipSets.push(components.map((_, i) => i));
+    const seenSignatures = new Set([baseSignature]);
+    for (const flipSet of flipSets) {
       const barriers = new Set(blockedExtra || []);
-      components.forEach((component, i) => {
+      for (const i of flipSet) {
+        const component = components[i];
+        const assigned = baseSignature[i] === 'A' ? 'B' : 'A';
         for (const tri of triangles) {
           if (Math.abs(tri.centroid.x - component.x) > 58) continue;
           if (campTriangles.has(tri.id) || tri.id === spawnTriangle.id) continue;
-          // Assigned above: block the below side of the component, and vice versa.
-          if (assignment[i] === 'A' && tri.centroid.y > component.y + 8) barriers.add(tri.id);
-          if (assignment[i] === 'B' && tri.centroid.y < component.y - 8) barriers.add(tri.id);
+          if (assigned === 'A' && tri.centroid.y > component.y + 8) barriers.add(tri.id);
+          if (assigned === 'B' && tri.centroid.y < component.y - 8) barriers.add(tri.id);
         }
-      });
+      }
       const route = findPath(startTri, barriers);
       if (!route) continue;
-      if (corridorSignature(route.path, components) !== assignment) continue;
+      const signature = corridorSignature(route.path, components);
+      if (seenSignatures.has(signature)) continue;
       if (route.cost > first.cost * 1.45 + 40) continue;
+      seenSignatures.add(signature);
       routes.push(route);
     }
   }
@@ -324,20 +328,150 @@ function pickRoute(routes) {
 
 // --- Game state -----------------------------------------------------------------
 
-const WALL_COST = 6; // per triangle, per level
+const WALL_COST = 6; // per triangle, per level (x3 under an existing tower)
 const MAX_WALL_LEVEL = 5;
 const WALL_COLORS = ['#8a6f4d', '#c47b3a', '#c94f38', '#8e4fa3', '#e3b93e'];
 const TOWER_COST = 70;
 const TOWER_RANGE = 150; // at wall level 1
 const RANGE_PER_LEVEL = 38;
-const DEADZONE_PER_LEVEL = 30; // level 1 has no deadzone
 
 function towerRange(tri) {
   return TOWER_RANGE + RANGE_PER_LEVEL * (tri.wallLevel - 1);
 }
 function towerDeadzone(tri) {
-  return DEADZONE_PER_LEVEL * (tri.wallLevel - 1);
+  // Deadzone extends over whole crosshair bands: one ring (of the
+  // full-height + 1 rings) per wall level above 1. Level 1: none.
+  const rings = tri.wallLevel + 2 + 1;
+  return (towerRange(tri) / rings) * (tri.wallLevel - 1);
 }
+// --- Cover -------------------------------------------------------------------
+// One cover model, in computeCoverMap below: per direction, the highest
+// blocking segment along the ray (wall level, or wall level + 2 for a
+// tower) decides the rings — higher than the gun (gun at its wall level)
+// completely blocks from that segment outward, equal gives full cover,
+// lower gives partial cover (25% + 12.5% per level), a clear line (e.g.
+// through the gap between two towers) is full damage, and the furthest
+// ring is always exposed unless completely blocked. Deadzone rings
+// (one per level above 1) cannot be shot into at all.
+// Segment vs triangle intersection (for line-of-sight checks).
+function segmentIntersectsTriangle(a, b, points) {
+  // Sample along the segment: robust for lines grazing corners/edges,
+  // where strict orientation tests miss the intersection.
+  const orient = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const inside = (p) => {
+    const d1 = orient(points[0], points[1], p);
+    const d2 = orient(points[1], points[2], p);
+    const d3 = orient(points[2], points[0], p);
+    return !(((d1 < -0.001) || (d2 < -0.001) || (d3 < -0.001))
+             && ((d1 > 0.001) || (d2 > 0.001) || (d3 > 0.001)));
+  };
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const steps = Math.max(2, Math.ceil(length / 3));
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    if (inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return true;
+  }
+  return false;
+}
+
+// Precomputed firing map per tower: cover factor by angular slice and
+// radial bin, calculated when the board changes — before any shot is made.
+// Targeting, projectiles and the hover slices all read this same map, so
+// what the hover shows is exactly where the tower can shoot.
+const COVER_SLICES = 360;
+// Radial bins are the crosshair rings: full height + 1 rings, coloured
+// analytically per direction so hover bands are clean rings.
+function coverRings(towerTri) { return towerTri.wallLevel + 2 + 1; }
+let boardVersion = 0;
+const coverCache = new Map();
+
+function computeCoverMap(towerTri) {
+  // Analytic per direction (no sampling, so no patchiness): cast the ray
+  // to range, find the highest blocking segment along it and where a
+  // completely-blocking segment starts, then colour the rings from that.
+  const range = towerRange(towerTri);
+  const radialBins = coverRings(towerTri);
+  const ringWidth = range / radialBins;
+  const factors = new Float32Array(COVER_SLICES * radialBins);
+  const hardBlocks = new Uint8Array(COVER_SLICES * radialBins);
+  const from = towerTri.centroid;
+  for (let i = 0; i < COVER_SLICES; i += 1) {
+    const angle = (i / COVER_SLICES) * Math.PI * 2;
+    const dir = { x: Math.cos(angle), y: Math.sin(angle) };
+    const end = { x: from.x + dir.x * range, y: from.y + dir.y * range };
+    // Blocking segments along this ray, nearest first. A ring is only
+    // covered by segments at or before it: the open gap before a wall or
+    // tower is full damage, cover starts at the segment itself.
+    const segments = [];
+    for (const tri of triangles) {
+      if (tri === towerTri) continue;
+      const level = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
+      if (level === 0) continue;
+      if (!segmentIntersectsTriangle(from, end, tri.points)) continue;
+      const dist = (tri.centroid.x - from.x) * dir.x
+        + (tri.centroid.y - from.y) * dir.y;
+      if (dist <= 0) continue;
+      segments.push({ level, dist });
+    }
+    segments.sort((a, b) => a.dist - b.dist);
+    for (let j = 0; j < radialBins; j += 1) {
+      const ringOuter = (j + 1) * ringWidth;
+      let blockingLevel = 0;
+      for (const seg of segments) {
+        if (seg.dist > ringOuter) break;
+        blockingLevel = Math.max(blockingLevel, seg.level);
+      }
+      let factor;
+      let hard = 0;
+      if (blockingLevel > towerTri.wallLevel) {
+        factor = 0; hard = 1; // segment higher than the gun, at/before ring
+      } else if (j < towerTri.wallLevel - 1) {
+        factor = 0; // deadzone bands (drawn dark red)
+      } else if (j === radialBins - 1 || blockingLevel === 0) {
+        factor = 1; // furthest ring exposed / clear line (e.g. the gap)
+      } else if (blockingLevel >= towerTri.wallLevel) {
+        factor = 0; // full cover: blocking segment at gun level
+      } else {
+        // Partial cover: gun above the blocking segment.
+        factor = Math.min(1,
+          0.25 + 0.125 * (towerTri.wallLevel - blockingLevel - 1));
+      }
+      factors[i * radialBins + j] = factor;
+      hardBlocks[i * radialBins + j] = hard;
+    }
+  }
+  return { version: boardVersion, radialBins, ringWidth, factors, hardBlocks };
+}
+
+function coverMap(towerTri) {
+  let map = coverCache.get(towerTri.id);
+  if (!map || map.version !== boardVersion) {
+    map = computeCoverMap(towerTri);
+    coverCache.set(towerTri.id, map);
+  }
+  return map;
+}
+
+function cachedCoverFactor(towerTri, point) {
+  const dx = point.x - towerTri.centroid.x;
+  const dy = point.y - towerTri.centroid.y;
+  const dist = Math.hypot(dx, dy);
+  let angle = Math.atan2(dy, dx);
+  if (angle < 0) angle += Math.PI * 2;
+  const slice = Math.round((angle / (Math.PI * 2)) * COVER_SLICES) % COVER_SLICES;
+  const map = coverMap(towerTri);
+  const bin = Math.min(map.radialBins - 1, Math.floor(dist / map.ringWidth));
+  return map.factors[slice * map.radialBins + bin];
+}
+
+// Board changed: every tower's firing map is recalculated up front.
+function boardChanged() {
+  boardVersion += 1;
+  for (const tri of triangles) {
+    if (tri.tower) coverMap(tri);
+  }
+}
+
 const TOWER_DAMAGE = 14;
 const TOWER_INTERVAL = 0.55;
 
@@ -415,7 +549,9 @@ function pieceTriangles(seed, point) {
 function wallPlacement(seed, point) {
   const cells = pieceTriangles(seed, point);
   const raisable = cells.filter((tri) => tri.wallLevel < MAX_WALL_LEVEL);
-  const cost = raisable.length * WALL_COST;
+  // Raising a triangle that already has a tower on it costs triple.
+  const cost = raisable.reduce(
+    (sum, tri) => sum + WALL_COST * (tri.tower ? 3 : 1), 0);
   let ok = raisable.length > 0 && cost <= state.gold;
   let reason = '';
   if (cells.some((tri) => protectedTriangles.has(tri.id))) {
@@ -436,6 +572,7 @@ function placeWall(seed, point) {
   if (!ok) { if (reason) setMessage(reason); return false; }
   for (const tri of raisable) tri.wallLevel += 1;
   state.gold -= cost;
+  boardChanged();
   refreshGuide();
   rerouteEnemies();
   setMessage('');
@@ -450,6 +587,7 @@ function placeTower(tri) {
   if (state.gold < TOWER_COST) { setMessage(`Not enough gold (tower costs ${TOWER_COST}).`); return; }
   state.gold -= TOWER_COST;
   tri.tower = { tri, cooldown: 0, angle: -Math.PI / 2 };
+  boardChanged();
   setMessage('');
   syncHud();
 }
@@ -464,6 +602,7 @@ function erase(tri) {
     state.gold += Math.floor(WALL_COST / 2);
     if (tri.wallLevel === 0) { refreshGuide(); rerouteEnemies(); }
   }
+  boardChanged();
   syncHud();
 }
 
@@ -555,12 +694,16 @@ function update(dt) {
     if (!tower) continue;
     tower.cooldown -= dt;
     let target = null;
+    let targetFactor = 0;
     for (const enemy of state.enemies) {
       if (enemy.hp <= 0) continue;
       const dist = Math.hypot(enemy.x - tri.centroid.x, enemy.y - tri.centroid.y);
-      if (dist <= towerRange(tri) && dist >= towerDeadzone(tri)
-          && (!target || enemy.progress > target.progress)) {
+      if (dist > towerRange(tri) || dist < towerDeadzone(tri)) continue;
+      const factor = cachedCoverFactor(tri, enemy);
+      if (factor <= 0) continue; // fully covered / blocked by another tower
+      if (!target || enemy.progress > target.progress) {
         target = enemy;
+        targetFactor = factor;
       }
     }
     if (target) {
@@ -568,7 +711,8 @@ function update(dt) {
       if (tower.cooldown <= 0) {
         tower.cooldown = TOWER_INTERVAL;
         state.projectiles.push({
-          x: tri.centroid.x, y: tri.centroid.y, target, damage: TOWER_DAMAGE,
+          x: tri.centroid.x, y: tri.centroid.y, target, sourceTri: tri,
+          damage: TOWER_DAMAGE * targetFactor,
         });
       }
     }
@@ -577,6 +721,13 @@ function update(dt) {
   for (const shot of state.projectiles) {
     const target = shot.target;
     if (target.hp <= 0) { shot.dead = true; continue; }
+    // A shot cannot follow its target through a wall or another tower:
+    // if the target is now fully covered from the firing tower, the shot
+    // is blocked.
+    if (shot.sourceTri && cachedCoverFactor(shot.sourceTri, target) <= 0) {
+      shot.dead = true;
+      continue;
+    }
     const dx = target.x - shot.x;
     const dy = target.y - shot.y;
     const dist = Math.hypot(dx, dy);
@@ -765,6 +916,95 @@ function draw(time) {
     }
   }
 
+  // Hovering a tower (or a wall triangle with the tower tool): show range,
+  // height deadzone, and the dead zones walls/other towers create by cover
+  // as segment slices of the range circle: red = completely blocked by a
+  // wall higher than the gun or another tower, orange = full cover,
+  // yellow = partial cover.
+  const hoverTowerTri = state.hover && !state.over
+    && (state.hover.tower || (state.tool === 'tower' && state.hover.wallLevel > 0))
+    ? state.hover : null;
+  if (hoverTowerTri) {
+    const range = towerRange(hoverTowerTri);
+    const dead = towerDeadzone(hoverTowerTri);
+    // Segment slices of the range circle, coloured per radial band: a
+    // blocking tower/wall shows as a band at its own distance, not as a
+    // whole pizza slice. Red = completely blocked, orange = full cover,
+    // yellow = partial cover, clear = full damage.
+    const slices = COVER_SLICES;
+    const map = coverMap(hoverTowerTri);
+    const inner = Math.max(dead, 14);
+    const classColors = {
+      hard: 'rgba(255,82,82,0.45)',
+      full: 'rgba(255,150,40,0.45)',
+      partial: 'rgba(255,213,79,0.42)',
+    };
+    for (let i = 0; i < slices; i += 1) {
+      const angle = (i / slices) * Math.PI * 2;
+      const a0 = angle - Math.PI / slices;
+      const a1 = angle + Math.PI / slices;
+      let runClass = null;
+      let runStart = 0;
+      const flush = (endRadius) => {
+        if (!runClass) return;
+        ctx.beginPath();
+        ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+                endRadius, a0, a1);
+        ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+                runStart, a1, a0, true);
+        ctx.closePath();
+        ctx.fillStyle = classColors[runClass];
+        ctx.fill();
+        runClass = null;
+      };
+      for (let j = 0; j < map.radialBins; j += 1) {
+        const r0 = Math.max(inner, j * map.ringWidth);
+        const r1 = Math.min(range, (j + 1) * map.ringWidth);
+        if (r1 <= inner) continue;
+        const factor = map.factors[i * map.radialBins + j];
+        const cls = map.hardBlocks[i * map.radialBins + j] ? 'hard'
+          : factor <= 0 ? 'full' : factor < 1 ? 'partial' : null;
+        if (cls !== runClass) {
+          flush(r0);
+          runClass = cls;
+          runStart = r0;
+        }
+        if (j === map.radialBins - 1) flush(r1);
+      }
+    }
+    // Crosshair layout: cross lines through the tower and concentric
+    // circles, one per level of the tower's full height + 1 (full height
+    // = wall level + 2 for the tower itself), equally spaced to range.
+    const rings = coverRings(hoverTowerTri);
+    ctx.strokeStyle = 'rgba(110,231,200,0.22)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k <= rings; k += 1) {
+      ctx.beginPath();
+      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+              (range * k) / rings, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(hoverTowerTri.centroid.x - range, hoverTowerTri.centroid.y);
+    ctx.lineTo(hoverTowerTri.centroid.x + range, hoverTowerTri.centroid.y);
+    ctx.moveTo(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y - range);
+    ctx.lineTo(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y + range);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, range, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(110,231,200,0.35)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    if (dead > 0) {
+      ctx.beginPath();
+      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, dead, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,90,90,0.13)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,90,90,0.55)';
+      ctx.stroke();
+    }
+  }
+
   // Hover preview.
   if (state.hover && !state.over) {
     if (state.tool === 'wall') {
@@ -779,23 +1019,6 @@ function draw(time) {
       ctx.fillStyle = state.hover.wallLevel > 0 && !state.hover.tower
         ? 'rgba(110,231,200,0.45)' : 'rgba(255,90,90,0.45)';
       ctx.fill();
-      if (state.hover.wallLevel > 0) {
-        ctx.beginPath();
-        ctx.arc(state.hover.centroid.x, state.hover.centroid.y,
-                towerRange(state.hover), 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(110,231,200,0.35)';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        const dead = towerDeadzone(state.hover);
-        if (dead > 0) {
-          ctx.beginPath();
-          ctx.arc(state.hover.centroid.x, state.hover.centroid.y, dead, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255,90,90,0.13)';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255,90,90,0.55)';
-          ctx.stroke();
-        }
-      }
     } else {
       tracePath(state.hover.points);
       ctx.fillStyle = 'rgba(255,90,90,0.4)';
@@ -1005,6 +1228,7 @@ document.getElementById('speed').addEventListener('click', (event) => {
 });
 document.getElementById('reset').addEventListener('click', () => {
   for (const tri of triangles) { tri.wallLevel = 0; tri.tower = null; }
+  boardChanged();
   Object.assign(state, {
     gold: 240, lives: 20, wave: 0, enemies: [], projectiles: [],
     spawning: 0, waveActive: false, over: false, paused: false,
