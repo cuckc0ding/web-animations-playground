@@ -457,20 +457,24 @@ function coverFactor(towerTri, targetPoint) {
 // radial bin, calculated when the board changes — before any shot is made.
 // Targeting, projectiles and the hover slices all read this same map, so
 // what the hover shows is exactly where the tower can shoot.
-const COVER_SLICES = 120;
-const COVER_RADIAL_STEP = 18;
+const COVER_SLICES = 360;
+// Radial bins are the crosshair rings: full height + 1 rings, one bin
+// per ring sampled at its mid-radius, so hover bands are clean rings
+// instead of patchy 18px bins flipping class.
+function coverRings(towerTri) { return towerTri.wallLevel + 2 + 1; }
 let boardVersion = 0;
 const coverCache = new Map();
 
 function computeCoverMap(towerTri) {
   const range = towerRange(towerTri);
-  const radialBins = Math.ceil(range / COVER_RADIAL_STEP) + 1;
+  const radialBins = coverRings(towerTri);
+  const ringWidth = range / radialBins;
   const factors = new Float32Array(COVER_SLICES * radialBins);
   const hardBlocks = new Uint8Array(COVER_SLICES * radialBins);
   for (let i = 0; i < COVER_SLICES; i += 1) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
     for (let j = 0; j < radialBins; j += 1) {
-      const r = j * COVER_RADIAL_STEP;
+      const r = (j + 0.5) * ringWidth;
       const info = coverInfo(towerTri, {
         x: towerTri.centroid.x + Math.cos(angle) * r,
         y: towerTri.centroid.y + Math.sin(angle) * r,
@@ -479,7 +483,7 @@ function computeCoverMap(towerTri) {
       hardBlocks[i * radialBins + j] = info.hardBlock ? 1 : 0;
     }
   }
-  return { version: boardVersion, radialBins, factors, hardBlocks };
+  return { version: boardVersion, radialBins, ringWidth, factors, hardBlocks };
 }
 
 function coverMap(towerTri) {
@@ -499,7 +503,7 @@ function cachedCoverFactor(towerTri, point) {
   if (angle < 0) angle += Math.PI * 2;
   const slice = Math.round((angle / (Math.PI * 2)) * COVER_SLICES) % COVER_SLICES;
   const map = coverMap(towerTri);
-  const bin = Math.min(map.radialBins - 1, Math.round(dist / COVER_RADIAL_STEP));
+  const bin = Math.min(map.radialBins - 1, Math.floor(dist / map.ringWidth));
   return map.factors[slice * map.radialBins + bin];
 }
 
@@ -997,9 +1001,8 @@ function draw(time) {
         runClass = null;
       };
       for (let j = 0; j < map.radialBins; j += 1) {
-        const rMid = j * COVER_RADIAL_STEP;
-        const r0 = Math.max(inner, rMid - COVER_RADIAL_STEP / 2);
-        const r1 = Math.min(range, rMid + COVER_RADIAL_STEP / 2);
+        const r0 = Math.max(inner, j * map.ringWidth);
+        const r1 = Math.min(range, (j + 1) * map.ringWidth);
         if (r1 <= inner) continue;
         const factor = map.factors[i * map.radialBins + j];
         const cls = map.hardBlocks[i * map.radialBins + j] ? 'hard'
@@ -1015,8 +1018,7 @@ function draw(time) {
     // Crosshair layout: cross lines through the tower and concentric
     // circles, one per level of the tower's full height + 1 (full height
     // = wall level + 2 for the tower itself), equally spaced to range.
-    const fullHeight = hoverTowerTri.wallLevel + 2;
-    const rings = fullHeight + 1;
+    const rings = coverRings(hoverTowerTri);
     ctx.strokeStyle = 'rgba(110,231,200,0.22)';
     ctx.lineWidth = 1;
     for (let k = 1; k <= rings; k += 1) {
