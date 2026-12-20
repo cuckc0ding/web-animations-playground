@@ -401,10 +401,24 @@ function coverFactor(towerTri, targetPoint) {
   }
   if (blockingLevel === 0) return 1;
   // Enemy at the foot of the blocking wall is exposed: within one triangle
-  // per wall level, shooting resumes at full damage.
+  // per wall level beyond the wall along the firing line, shooting resumes
+  // at full damage. An enemy merely beside the wall (e.g. exactly north or
+  // south of the tower) is not exposed: the blocking segment must lie
+  // between tower and enemy, roughly aligned with the shot.
   const distanceToWall = Math.hypot(blockingTri.centroid.x - targetPoint.x,
                                     blockingTri.centroid.y - targetPoint.y);
-  if (distanceToWall <= blockingLevel * R) return 1;
+  const toBlocking = {
+    x: blockingTri.centroid.x - from.x,
+    y: blockingTri.centroid.y - from.y,
+  };
+  const blockingToTarget = {
+    x: targetPoint.x - blockingTri.centroid.x,
+    y: targetPoint.y - blockingTri.centroid.y,
+  };
+  const alignment = (toBlocking.x * blockingToTarget.x
+                     + toBlocking.y * blockingToTarget.y)
+    / (Math.hypot(toBlocking.x, toBlocking.y) * Math.max(1, distanceToWall));
+  if (distanceToWall <= blockingLevel * R && alignment > 0.85) return 1;
   const heightAdvantage = towerTri.wallLevel - blockingLevel;
   if (heightAdvantage < 2) return 0;
   return Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125);
