@@ -373,7 +373,7 @@ function segmentIntersectsTriangle(a, b, points) {
 // - but an enemy close to the blocking wall is exposed again: within one
 //   triangle of a level-1 wall (two triangles of a level-2 wall, and so
 //   on) shooting resumes at full damage in that direction.
-function coverFactor(towerTri, targetPoint) {
+function coverInfo(towerTri, targetPoint) {
   const from = towerTri.centroid;
   let blockingLevel = 0;
   let blockingTri = null;
@@ -386,7 +386,9 @@ function coverFactor(towerTri, targetPoint) {
     const maxY = Math.max(from.y, targetPoint.y) + R;
     if (tri.centroid.x < minX || tri.centroid.x > maxX
         || tri.centroid.y < minY || tri.centroid.y > maxY) continue;
-    if (tri.tower && segmentIntersectsTriangle(from, targetPoint, tri.points)) return 0;
+    if (tri.tower && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
+      return { factor: 0, hardBlock: true }; // another tower: complete block
+    }
     if (tri.wallLevel > 0 && tri.wallLevel >= blockingLevel
         && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
       // Highest blocking segment; among equals, the one nearest the target.
@@ -399,7 +401,7 @@ function coverFactor(towerTri, targetPoint) {
       }
     }
   }
-  if (blockingLevel === 0) return 1;
+  if (blockingLevel === 0) return { factor: 1, hardBlock: false };
   // Enemy at the foot of the blocking wall is exposed: within one triangle
   // per wall level beyond the wall along the firing line, shooting resumes
   // at full damage. An enemy merely beside the wall (e.g. exactly north or
@@ -418,10 +420,22 @@ function coverFactor(towerTri, targetPoint) {
   const alignment = (toBlocking.x * blockingToTarget.x
                      + toBlocking.y * blockingToTarget.y)
     / (Math.hypot(toBlocking.x, toBlocking.y) * Math.max(1, distanceToWall));
-  if (distanceToWall <= blockingLevel * R && alignment > 0.85) return 1;
+  if (distanceToWall <= blockingLevel * R && alignment > 0.85) {
+    return { factor: 1, hardBlock: false };
+  }
   const heightAdvantage = towerTri.wallLevel - blockingLevel;
-  if (heightAdvantage < 2) return 0;
-  return Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125);
+  if (heightAdvantage < 2) {
+    // A blocking wall higher than the tower's wall blocks completely.
+    return { factor: 0, hardBlock: blockingLevel > towerTri.wallLevel };
+  }
+  return {
+    factor: Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125),
+    hardBlock: false,
+  };
+}
+
+function coverFactor(towerTri, targetPoint) {
+  return coverInfo(towerTri, targetPoint).factor;
 }
 
 // Precomputed firing map per tower: cover factor by angular slice and
@@ -437,17 +451,20 @@ function computeCoverMap(towerTri) {
   const range = towerRange(towerTri);
   const radialBins = Math.ceil(range / COVER_RADIAL_STEP) + 1;
   const factors = new Float32Array(COVER_SLICES * radialBins);
+  const hardBlocks = new Uint8Array(COVER_SLICES * radialBins);
   for (let i = 0; i < COVER_SLICES; i += 1) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
     for (let j = 0; j < radialBins; j += 1) {
       const r = j * COVER_RADIAL_STEP;
-      factors[i * radialBins + j] = coverFactor(towerTri, {
+      const info = coverInfo(towerTri, {
         x: towerTri.centroid.x + Math.cos(angle) * r,
         y: towerTri.centroid.y + Math.sin(angle) * r,
       });
+      factors[i * radialBins + j] = info.factor;
+      hardBlocks[i * radialBins + j] = info.hardBlock ? 1 : 0;
     }
   }
-  return { version: boardVersion, radialBins, factors };
+  return { version: boardVersion, radialBins, factors, hardBlocks };
 }
 
 function coverMap(towerTri) {
@@ -923,8 +940,8 @@ function draw(time) {
 
   // Hovering a tower (or a wall triangle with the tower tool): show range,
   // height deadzone, and the dead zones walls/other towers create by cover
-  // as yellow segment slices of the range circle (solid = fully covered
-  // direction, pale = partial cover).
+  // as segment slices of the range circle: red = completely blocked by a
+  // higher wall or another tower, yellow = full cover, pale = partial.
   const hoverTowerTri = state.hover && !state.over
     && (state.hover.tower || (state.tool === 'tower' && state.hover.wallLevel > 0))
     ? state.hover : null;
@@ -938,12 +955,13 @@ function draw(time) {
     for (let i = 0; i < slices; i += 1) {
       const angle = (i / slices) * Math.PI * 2;
       let worst = 1;
+      let hardBlock = false;
       for (let j = 0; j < map.radialBins; j += 1) {
         if (j * COVER_RADIAL_STEP < Math.max(dead + 16, 32)) continue;
         worst = Math.min(worst, map.factors[i * map.radialBins + j]);
-        if (worst <= 0) break;
+        if (map.hardBlocks[i * map.radialBins + j]) hardBlock = true;
       }
-      if (worst >= 1) continue;
+      if (worst >= 1 && !hardBlock) continue;
       const a0 = angle - Math.PI / slices;
       const a1 = angle + Math.PI / slices;
       ctx.beginPath();
@@ -951,7 +969,10 @@ function draw(time) {
       ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
               Math.max(dead, 14), a1, a0, true);
       ctx.closePath();
-      ctx.fillStyle = worst <= 0 ? 'rgba(255,213,79,0.38)' : 'rgba(255,213,79,0.16)';
+      // Red: completely blocked by a higher wall / another tower.
+      // Yellow: full cover from equal/lower wall. Pale: partial cover.
+      ctx.fillStyle = hardBlock ? 'rgba(255,82,82,0.42)'
+        : worst <= 0 ? 'rgba(255,213,79,0.38)' : 'rgba(255,213,79,0.16)';
       ctx.fill();
     }
     ctx.beginPath();
