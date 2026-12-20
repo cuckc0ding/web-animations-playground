@@ -845,22 +845,37 @@ function draw(time) {
 
   // Hovering a tower (or a wall triangle with the tower tool): show range,
   // height deadzone, and the dead zones walls/other towers create by cover
-  // in yellow (solid = fully covered, pale = partial cover).
+  // as yellow segment slices of the range circle (solid = fully covered
+  // direction, pale = partial cover).
   const hoverTowerTri = state.hover && !state.over
     && (state.hover.tower || (state.tool === 'tower' && state.hover.wallLevel > 0))
     ? state.hover : null;
   if (hoverTowerTri) {
     const range = towerRange(hoverTowerTri);
     const dead = towerDeadzone(hoverTowerTri);
-    for (const tri of triangles) {
-      if (tri === hoverTowerTri || tri.wallLevel > 0) continue;
-      const dist = Math.hypot(tri.centroid.x - hoverTowerTri.centroid.x,
-                              tri.centroid.y - hoverTowerTri.centroid.y);
-      if (dist > range || dist < dead) continue;
-      const factor = coverFactor(hoverTowerTri, tri.centroid);
-      if (factor >= 1) continue;
-      tracePath(tri.points);
-      ctx.fillStyle = factor <= 0 ? 'rgba(255,213,79,0.42)' : 'rgba(255,213,79,0.18)';
+    // Yellow segment slices of the range circle: each angular slice is
+    // coloured by the worst cover along that direction.
+    const slices = 120;
+    for (let i = 0; i < slices; i += 1) {
+      const angle = (i / slices) * Math.PI * 2;
+      let worst = 1;
+      for (let r = Math.max(dead + 16, 32); r <= range; r += 18) {
+        const point = {
+          x: hoverTowerTri.centroid.x + Math.cos(angle) * r,
+          y: hoverTowerTri.centroid.y + Math.sin(angle) * r,
+        };
+        worst = Math.min(worst, coverFactor(hoverTowerTri, point));
+        if (worst <= 0) break;
+      }
+      if (worst >= 1) continue;
+      const a0 = angle - Math.PI / slices;
+      const a1 = angle + Math.PI / slices;
+      ctx.beginPath();
+      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, range, a0, a1);
+      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+              Math.max(dead, 14), a1, a0, true);
+      ctx.closePath();
+      ctx.fillStyle = worst <= 0 ? 'rgba(255,213,79,0.38)' : 'rgba(255,213,79,0.16)';
       ctx.fill();
     }
     ctx.beginPath();
