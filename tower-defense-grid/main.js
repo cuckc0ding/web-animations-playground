@@ -366,11 +366,12 @@ function segmentIntersectsTriangle(a, b, points) {
 
 // Damage factor for a tower shooting at a point, given cover:
 // - another tower in the line of fire blocks the shot completely;
-// - a tower's height counts as two wall levels on top of its wall, so its
-//   effective height is wallLevel + 2. A wall segment in the firing line
-//   fully covers the target unless the tower's effective height is at
-//   least 2 levels higher than the highest blocking segment: then 25%
-//   damage, +12.5% per additional level;
+// - the gun sits at its wall level: a blocking wall higher than that
+//   completely blocks the shot. The tower's height counts as two wall
+//   levels for cover, so its effective height is wallLevel + 2; a wall
+//   segment in the firing line fully covers the target unless the tower's
+//   effective height is at least 2 levels higher than the highest
+//   blocking segment: then 25% damage, +12.5% per additional level;
 // - but an enemy close to the blocking wall is exposed again: within one
 //   triangle of a level-1 wall (two triangles of a level-2 wall, and so
 //   on) shooting resumes at full damage in that direction.
@@ -426,10 +427,12 @@ function coverInfo(towerTri, targetPoint) {
   }
   const effectiveHeight = towerTri.wallLevel + 2; // tower = two wall levels
   const heightAdvantage = effectiveHeight - blockingLevel;
+  // The gun is at its wall level: a higher blocking wall blocks completely.
+  if (blockingLevel > towerTri.wallLevel) {
+    return { factor: 0, hardBlock: true };
+  }
   if (heightAdvantage < 2) {
-    // A blocking wall higher than the tower's effective height blocks
-    // completely.
-    return { factor: 0, hardBlock: blockingLevel > effectiveHeight };
+    return { factor: 0, hardBlock: false };
   }
   return {
     factor: Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125),
@@ -944,7 +947,8 @@ function draw(time) {
   // Hovering a tower (or a wall triangle with the tower tool): show range,
   // height deadzone, and the dead zones walls/other towers create by cover
   // as segment slices of the range circle: red = completely blocked by a
-  // higher wall or another tower, yellow = full cover, orange = partial.
+  // wall higher than the gun or another tower, orange = full cover,
+  // yellow = partial cover.
   const hoverTowerTri = state.hover && !state.over
     && (state.hover.tower || (state.tool === 'tower' && state.hover.wallLevel > 0))
     ? state.hover : null;
@@ -972,10 +976,10 @@ function draw(time) {
       ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
               Math.max(dead, 14), a1, a0, true);
       ctx.closePath();
-      // Red: completely blocked by a higher wall / another tower.
-      // Yellow: full cover. Orange: partial cover (reduced damage).
+      // Red: completely blocked by a wall higher than the gun / a tower.
+      // Orange: full cover. Yellow: partial cover (reduced damage).
       ctx.fillStyle = hardBlock ? 'rgba(255,82,82,0.45)'
-        : worst <= 0 ? 'rgba(255,213,79,0.42)' : 'rgba(255,150,40,0.45)';
+        : worst <= 0 ? 'rgba(255,150,40,0.45)' : 'rgba(255,213,79,0.42)';
       ctx.fill();
     }
     ctx.beginPath();
