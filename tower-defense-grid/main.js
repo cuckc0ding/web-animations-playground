@@ -474,13 +474,22 @@ function computeCoverMap(towerTri) {
   for (let i = 0; i < COVER_SLICES; i += 1) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
     for (let j = 0; j < radialBins; j += 1) {
-      const r = (j + 0.5) * ringWidth;
-      const info = coverInfo(towerTri, {
-        x: towerTri.centroid.x + Math.cos(angle) * r,
-        y: towerTri.centroid.y + Math.sin(angle) * r,
-      });
-      factors[i * radialBins + j] = info.factor;
-      hardBlocks[i * radialBins + j] = info.hardBlock ? 1 : 0;
+      // Worst cover across the ring (sampled at several radii), so a
+      // sample landing inside a wall triangle cannot punch a clear hole
+      // in an otherwise covered ring.
+      let worst = 1;
+      let hard = 0;
+      for (let k = 0; k < 5; k += 1) {
+        const r = (j + (k + 0.5) / 5) * ringWidth;
+        const info = coverInfo(towerTri, {
+          x: towerTri.centroid.x + Math.cos(angle) * r,
+          y: towerTri.centroid.y + Math.sin(angle) * r,
+        });
+        worst = Math.min(worst, info.factor);
+        if (info.hardBlock) hard = 1;
+      }
+      factors[i * radialBins + j] = worst;
+      hardBlocks[i * radialBins + j] = hard;
     }
   }
   return { version: boardVersion, radialBins, ringWidth, factors, hardBlocks };
