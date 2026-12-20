@@ -410,6 +410,61 @@ function coverFactor(towerTri, targetPoint) {
   return Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125);
 }
 
+// Precomputed firing map per tower: cover factor by angular slice and
+// radial bin, calculated when the board changes — before any shot is made.
+// Targeting, projectiles and the hover slices all read this same map, so
+// what the hover shows is exactly where the tower can shoot.
+const COVER_SLICES = 120;
+const COVER_RADIAL_STEP = 18;
+let boardVersion = 0;
+const coverCache = new Map();
+
+function computeCoverMap(towerTri) {
+  const range = towerRange(towerTri);
+  const radialBins = Math.ceil(range / COVER_RADIAL_STEP) + 1;
+  const factors = new Float32Array(COVER_SLICES * radialBins);
+  for (let i = 0; i < COVER_SLICES; i += 1) {
+    const angle = (i / COVER_SLICES) * Math.PI * 2;
+    for (let j = 0; j < radialBins; j += 1) {
+      const r = j * COVER_RADIAL_STEP;
+      factors[i * radialBins + j] = coverFactor(towerTri, {
+        x: towerTri.centroid.x + Math.cos(angle) * r,
+        y: towerTri.centroid.y + Math.sin(angle) * r,
+      });
+    }
+  }
+  return { version: boardVersion, radialBins, factors };
+}
+
+function coverMap(towerTri) {
+  let map = coverCache.get(towerTri.id);
+  if (!map || map.version !== boardVersion) {
+    map = computeCoverMap(towerTri);
+    coverCache.set(towerTri.id, map);
+  }
+  return map;
+}
+
+function cachedCoverFactor(towerTri, point) {
+  const dx = point.x - towerTri.centroid.x;
+  const dy = point.y - towerTri.centroid.y;
+  const dist = Math.hypot(dx, dy);
+  let angle = Math.atan2(dy, dx);
+  if (angle < 0) angle += Math.PI * 2;
+  const slice = Math.round((angle / (Math.PI * 2)) * COVER_SLICES) % COVER_SLICES;
+  const map = coverMap(towerTri);
+  const bin = Math.min(map.radialBins - 1, Math.round(dist / COVER_RADIAL_STEP));
+  return map.factors[slice * map.radialBins + bin];
+}
+
+// Board changed: every tower's firing map is recalculated up front.
+function boardChanged() {
+  boardVersion += 1;
+  for (const tri of triangles) {
+    if (tri.tower) coverMap(tri);
+  }
+}
+
 const TOWER_DAMAGE = 14;
 const TOWER_INTERVAL = 0.55;
 
@@ -508,6 +563,7 @@ function placeWall(seed, point) {
   if (!ok) { if (reason) setMessage(reason); return false; }
   for (const tri of raisable) tri.wallLevel += 1;
   state.gold -= cost;
+  boardChanged();
   refreshGuide();
   rerouteEnemies();
   setMessage('');
@@ -522,6 +578,7 @@ function placeTower(tri) {
   if (state.gold < TOWER_COST) { setMessage(`Not enough gold (tower costs ${TOWER_COST}).`); return; }
   state.gold -= TOWER_COST;
   tri.tower = { tri, cooldown: 0, angle: -Math.PI / 2 };
+  boardChanged();
   setMessage('');
   syncHud();
 }
@@ -536,6 +593,7 @@ function erase(tri) {
     state.gold += Math.floor(WALL_COST / 2);
     if (tri.wallLevel === 0) { refreshGuide(); rerouteEnemies(); }
   }
+  boardChanged();
   syncHud();
 }
 
@@ -632,7 +690,7 @@ function update(dt) {
       if (enemy.hp <= 0) continue;
       const dist = Math.hypot(enemy.x - tri.centroid.x, enemy.y - tri.centroid.y);
       if (dist > towerRange(tri) || dist < towerDeadzone(tri)) continue;
-      const factor = coverFactor(tri, enemy);
+      const factor = cachedCoverFactor(tri, enemy);
       if (factor <= 0) continue; // fully covered / blocked by another tower
       if (!target || enemy.progress > target.progress) {
         target = enemy;
@@ -657,7 +715,7 @@ function update(dt) {
     // A shot cannot follow its target through a wall or another tower:
     // if the target is now fully covered from the firing tower, the shot
     // is blocked.
-    if (shot.sourceTri && coverFactor(shot.sourceTri, target) <= 0) {
+    if (shot.sourceTri && cachedCoverFactor(shot.sourceTri, target) <= 0) {
       shot.dead = true;
       continue;
     }
@@ -861,16 +919,14 @@ function draw(time) {
     const dead = towerDeadzone(hoverTowerTri);
     // Yellow segment slices of the range circle: each angular slice is
     // coloured by the worst cover along that direction.
-    const slices = 120;
+    const slices = COVER_SLICES;
+    const map = coverMap(hoverTowerTri);
     for (let i = 0; i < slices; i += 1) {
       const angle = (i / slices) * Math.PI * 2;
       let worst = 1;
-      for (let r = Math.max(dead + 16, 32); r <= range; r += 18) {
-        const point = {
-          x: hoverTowerTri.centroid.x + Math.cos(angle) * r,
-          y: hoverTowerTri.centroid.y + Math.sin(angle) * r,
-        };
-        worst = Math.min(worst, coverFactor(hoverTowerTri, point));
+      for (let j = 0; j < map.radialBins; j += 1) {
+        if (j * COVER_RADIAL_STEP < Math.max(dead + 16, 32)) continue;
+        worst = Math.min(worst, map.factors[i * map.radialBins + j]);
         if (worst <= 0) break;
       }
       if (worst >= 1) continue;
@@ -1122,6 +1178,7 @@ document.getElementById('speed').addEventListener('click', (event) => {
 });
 document.getElementById('reset').addEventListener('click', () => {
   for (const tri of triangles) { tri.wallLevel = 0; tri.tower = null; }
+  boardChanged();
   Object.assign(state, {
     gold: 240, lives: 20, wave: 0, enemies: [], projectiles: [],
     spawning: 0, waveActive: false, over: false, paused: false,
