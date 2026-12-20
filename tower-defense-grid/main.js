@@ -381,6 +381,13 @@ function coverFactor(towerTri, targetPoint) {
   let blockingTri = null;
   for (const tri of triangles) {
     if (tri === towerTri) continue;
+    // Quick reject: triangle too far from the firing line to intersect it.
+    const minX = Math.min(from.x, targetPoint.x) - R;
+    const maxX = Math.max(from.x, targetPoint.x) + R;
+    const minY = Math.min(from.y, targetPoint.y) - R;
+    const maxY = Math.max(from.y, targetPoint.y) + R;
+    if (tri.centroid.x < minX || tri.centroid.x > maxX
+        || tri.centroid.y < minY || tri.centroid.y > maxY) continue;
     if (tri.tower && segmentIntersectsTriangle(from, targetPoint, tri.points)) return 0;
     if (tri.wallLevel > 0 && tri.wallLevel >= blockingLevel
         && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
@@ -836,6 +843,41 @@ function draw(time) {
     }
   }
 
+  // Hovering a tower (or a wall triangle with the tower tool): show range,
+  // height deadzone, and the dead zones walls/other towers create by cover
+  // in yellow (solid = fully covered, pale = partial cover).
+  const hoverTowerTri = state.hover && !state.over
+    && (state.hover.tower || (state.tool === 'tower' && state.hover.wallLevel > 0))
+    ? state.hover : null;
+  if (hoverTowerTri) {
+    const range = towerRange(hoverTowerTri);
+    const dead = towerDeadzone(hoverTowerTri);
+    for (const tri of triangles) {
+      if (tri === hoverTowerTri || tri.wallLevel > 0) continue;
+      const dist = Math.hypot(tri.centroid.x - hoverTowerTri.centroid.x,
+                              tri.centroid.y - hoverTowerTri.centroid.y);
+      if (dist > range || dist < dead) continue;
+      const factor = coverFactor(hoverTowerTri, tri.centroid);
+      if (factor >= 1) continue;
+      tracePath(tri.points);
+      ctx.fillStyle = factor <= 0 ? 'rgba(255,213,79,0.42)' : 'rgba(255,213,79,0.18)';
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, range, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(110,231,200,0.35)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    if (dead > 0) {
+      ctx.beginPath();
+      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, dead, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,90,90,0.13)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,90,90,0.55)';
+      ctx.stroke();
+    }
+  }
+
   // Hover preview.
   if (state.hover && !state.over) {
     if (state.tool === 'wall') {
@@ -850,23 +892,6 @@ function draw(time) {
       ctx.fillStyle = state.hover.wallLevel > 0 && !state.hover.tower
         ? 'rgba(110,231,200,0.45)' : 'rgba(255,90,90,0.45)';
       ctx.fill();
-      if (state.hover.wallLevel > 0) {
-        ctx.beginPath();
-        ctx.arc(state.hover.centroid.x, state.hover.centroid.y,
-                towerRange(state.hover), 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(110,231,200,0.35)';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        const dead = towerDeadzone(state.hover);
-        if (dead > 0) {
-          ctx.beginPath();
-          ctx.arc(state.hover.centroid.x, state.hover.centroid.y, dead, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255,90,90,0.13)';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255,90,90,0.55)';
-          ctx.stroke();
-        }
-      }
     } else {
       tracePath(state.hover.points);
       ctx.fillStyle = 'rgba(255,90,90,0.4)';
