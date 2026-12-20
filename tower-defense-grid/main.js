@@ -261,31 +261,35 @@ function candidateRoutes(startTri, blockedExtra = null) {
   const routes = [first];
   if (components.length > 0) {
     const baseSignature = corridorSignature(first.path, components);
-    const assignments = new Set();
-    const flip = (sig, i) => sig.slice(0, i) + (sig[i] === 'A' ? 'B' : 'A') + sig.slice(i + 1);
-    for (let i = 0; i < components.length; i += 1) assignments.add(flip(baseSignature, i));
-    assignments.add(baseSignature.split('').map((c) => (c === 'A' ? 'B' : 'A')).join(''));
-    if (components.length <= 3) {
-      for (let mask = 0; mask < (1 << components.length); mask += 1) {
-        assignments.add(components.map((_, i) => ((mask >> i) & 1 ? 'A' : 'B')).join(''));
-      }
+    // Try forcing routes to the other side of one component, pairs of
+    // components, and all components. Only the flipped components get side
+    // barriers; the rest of the route may choose sides freely, and any
+    // resulting signature that is new counts as a unique route.
+    const flipSets = [];
+    for (let i = 0; i < components.length; i += 1) flipSets.push([i]);
+    for (let i = 0; i < components.length; i += 1) {
+      for (let j = i + 1; j < components.length; j += 1) flipSets.push([i, j]);
     }
-    assignments.delete(baseSignature);
-    for (const assignment of assignments) {
+    flipSets.push(components.map((_, i) => i));
+    const seenSignatures = new Set([baseSignature]);
+    for (const flipSet of flipSets) {
       const barriers = new Set(blockedExtra || []);
-      components.forEach((component, i) => {
+      for (const i of flipSet) {
+        const component = components[i];
+        const assigned = baseSignature[i] === 'A' ? 'B' : 'A';
         for (const tri of triangles) {
           if (Math.abs(tri.centroid.x - component.x) > 58) continue;
           if (campTriangles.has(tri.id) || tri.id === spawnTriangle.id) continue;
-          // Assigned above: block the below side of the component, and vice versa.
-          if (assignment[i] === 'A' && tri.centroid.y > component.y + 8) barriers.add(tri.id);
-          if (assignment[i] === 'B' && tri.centroid.y < component.y - 8) barriers.add(tri.id);
+          if (assigned === 'A' && tri.centroid.y > component.y + 8) barriers.add(tri.id);
+          if (assigned === 'B' && tri.centroid.y < component.y - 8) barriers.add(tri.id);
         }
-      });
+      }
       const route = findPath(startTri, barriers);
       if (!route) continue;
-      if (corridorSignature(route.path, components) !== assignment) continue;
+      const signature = corridorSignature(route.path, components);
+      if (seenSignatures.has(signature)) continue;
       if (route.cost > first.cost * 1.45 + 40) continue;
+      seenSignatures.add(signature);
       routes.push(route);
     }
   }
