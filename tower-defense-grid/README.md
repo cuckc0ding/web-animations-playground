@@ -31,7 +31,8 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
 - **Cover**: towers cannot shoot through other towers. A wall segment in
   the firing line fully covers the target — a tower not directly on the
   border of its wall cannot shoot over the wall in front of it — unless
-  the tower's wall is at least 2 levels higher than the blocking segment,
+  the tower, counting as two wall levels tall on top of its wall, is at
+  least 2 levels higher than the blocking segment,
   in which case it deals 25% damage, +12.5% for every additional level
   of height advantage. An enemy close to the blocking wall is exposed
   again: within one triangle of a level-1 wall (two triangles of a

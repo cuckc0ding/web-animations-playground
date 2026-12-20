@@ -366,10 +366,11 @@ function segmentIntersectsTriangle(a, b, points) {
 
 // Damage factor for a tower shooting at a point, given cover:
 // - another tower in the line of fire blocks the shot completely;
-// - a wall segment in the firing line fully covers the target (a tower not
-//   on the border of its wall cannot shoot over the wall in front of it)
-//   unless the tower's wall is at least 2 levels higher than the highest
-//   blocking segment: then 25% damage, +12.5% per additional level;
+// - a tower's height counts as two wall levels on top of its wall, so its
+//   effective height is wallLevel + 2. A wall segment in the firing line
+//   fully covers the target unless the tower's effective height is at
+//   least 2 levels higher than the highest blocking segment: then 25%
+//   damage, +12.5% per additional level;
 // - but an enemy close to the blocking wall is exposed again: within one
 //   triangle of a level-1 wall (two triangles of a level-2 wall, and so
 //   on) shooting resumes at full damage in that direction.
@@ -423,10 +424,12 @@ function coverInfo(towerTri, targetPoint) {
   if (distanceToWall <= blockingLevel * R && alignment > 0.85) {
     return { factor: 1, hardBlock: false };
   }
-  const heightAdvantage = towerTri.wallLevel - blockingLevel;
+  const effectiveHeight = towerTri.wallLevel + 2; // tower = two wall levels
+  const heightAdvantage = effectiveHeight - blockingLevel;
   if (heightAdvantage < 2) {
-    // A blocking wall higher than the tower's wall blocks completely.
-    return { factor: 0, hardBlock: blockingLevel > towerTri.wallLevel };
+    // A blocking wall higher than the tower's effective height blocks
+    // completely.
+    return { factor: 0, hardBlock: blockingLevel > effectiveHeight };
   }
   return {
     factor: Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125),
