@@ -460,37 +460,56 @@ function coverFactor(towerTri, targetPoint) {
 // Targeting, projectiles and the hover slices all read this same map, so
 // what the hover shows is exactly where the tower can shoot.
 const COVER_SLICES = 360;
-// Radial bins are the crosshair rings: full height + 1 rings, one bin
-// per ring sampled at its mid-radius, so hover bands are clean rings
-// instead of patchy 18px bins flipping class.
+// Radial bins are the crosshair rings: full height + 1 rings, coloured
+// analytically per direction so hover bands are clean rings.
 function coverRings(towerTri) { return towerTri.wallLevel + 2 + 1; }
 let boardVersion = 0;
 const coverCache = new Map();
 
 function computeCoverMap(towerTri) {
+  // Analytic per direction (no sampling, so no patchiness): cast the ray
+  // to range, find the highest blocking segment along it and where a
+  // completely-blocking segment starts, then colour the rings from that.
   const range = towerRange(towerTri);
   const radialBins = coverRings(towerTri);
   const ringWidth = range / radialBins;
   const factors = new Float32Array(COVER_SLICES * radialBins);
   const hardBlocks = new Uint8Array(COVER_SLICES * radialBins);
+  const from = towerTri.centroid;
   for (let i = 0; i < COVER_SLICES; i += 1) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
-    for (let j = 0; j < radialBins; j += 1) {
-      // Worst cover across the ring (sampled at several radii), so a
-      // sample landing inside a wall triangle cannot punch a clear hole
-      // in an otherwise covered ring.
-      let worst = 1;
-      let hard = 0;
-      for (let k = 0; k < 5; k += 1) {
-        const r = (j + (k + 0.5) / 5) * ringWidth;
-        const info = coverInfo(towerTri, {
-          x: towerTri.centroid.x + Math.cos(angle) * r,
-          y: towerTri.centroid.y + Math.sin(angle) * r,
-        });
-        worst = Math.min(worst, info.factor);
-        if (info.hardBlock) hard = 1;
+    const dir = { x: Math.cos(angle), y: Math.sin(angle) };
+    const end = { x: from.x + dir.x * range, y: from.y + dir.y * range };
+    let blockingLevel = 0;
+    let hardDistance = Infinity;
+    for (const tri of triangles) {
+      if (tri === towerTri) continue;
+      const level = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
+      if (level === 0) continue;
+      if (!segmentIntersectsTriangle(from, end, tri.points)) continue;
+      const dist = (tri.centroid.x - from.x) * dir.x
+        + (tri.centroid.y - from.y) * dir.y;
+      if (dist <= 0) continue;
+      blockingLevel = Math.max(blockingLevel, level);
+      if (level > towerTri.wallLevel) {
+        hardDistance = Math.min(hardDistance, dist);
       }
-      factors[i * radialBins + j] = worst;
+    }
+    for (let j = 0; j < radialBins; j += 1) {
+      const ringOuter = (j + 1) * ringWidth;
+      let factor;
+      let hard = 0;
+      if (hardDistance <= ringOuter) {
+        factor = 0; hard = 1; // band at/after the blocking segment
+      } else if (j === radialBins - 1 || blockingLevel === 0) {
+        factor = 1; // furthest ring exposed / no cover in this direction
+      } else if (blockingLevel >= towerTri.wallLevel) {
+        factor = 0; // full cover
+      } else {
+        factor = Math.min(1,
+          0.25 + 0.125 * (towerTri.wallLevel - blockingLevel - 1));
+      }
+      factors[i * radialBins + j] = factor;
       hardBlocks[i * radialBins + j] = hard;
     }
   }
