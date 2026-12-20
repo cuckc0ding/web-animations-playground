@@ -58,9 +58,19 @@ for (let q = -EXT_RADIUS; q <= EXT_RADIUS; q += 1) {
         points: [a, b, c],
         centroid: { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3 },
         neighbors: [],
+        edgeNeighbors: [null, null, null], // neighbour across each edge
         wallLevel: 0,
         tower: null,
       };
+      // Bounds for cheap exact rejects (cover rays, pointer hit tests).
+      tri.minX = Math.min(a.x, b.x, c.x);
+      tri.maxX = Math.max(a.x, b.x, c.x);
+      tri.minY = Math.min(a.y, b.y, c.y);
+      tri.maxY = Math.max(a.y, b.y, c.y);
+      tri.radius = Math.max(
+        Math.hypot(a.x - tri.centroid.x, a.y - tri.centroid.y),
+        Math.hypot(b.x - tri.centroid.x, b.y - tri.centroid.y),
+        Math.hypot(c.x - tri.centroid.x, c.y - tri.centroid.y));
       hex.triangles.push(tri);
       triangles.push(tri);
     }
@@ -68,21 +78,30 @@ for (let q = -EXT_RADIUS; q <= EXT_RADIUS; q += 1) {
   }
 }
 
-// Adjacency: triangles sharing an edge (two vertices).
+// Adjacency: triangles sharing an edge (two vertices). Also record which
+// neighbour sits across each of the 3 edges (for wall outlines) and which
+// triangles meet at each vertex (for the hexagon piece), once, so drawing
+// and hover never search for them per frame / per pointer move.
 const edgeOwners = new Map();
+const vertexTriangles = new Map();
 for (const tri of triangles) {
   for (let i = 0; i < 3; i += 1) {
     const a = keyOf(tri.points[i]);
     const b = keyOf(tri.points[(i + 1) % 3]);
     const edge = a < b ? `${a}|${b}` : `${b}|${a}`;
     if (!edgeOwners.has(edge)) edgeOwners.set(edge, []);
-    edgeOwners.get(edge).push(tri);
+    edgeOwners.get(edge).push([tri, i]);
+    if (!vertexTriangles.has(a)) vertexTriangles.set(a, []);
+    vertexTriangles.get(a).push(tri);
   }
 }
 for (const owners of edgeOwners.values()) {
   if (owners.length === 2) {
-    owners[0].neighbors.push(owners[1]);
-    owners[1].neighbors.push(owners[0]);
+    const [[triA, edgeA], [triB, edgeB]] = owners;
+    triA.neighbors.push(triB);
+    triB.neighbors.push(triA);
+    triA.edgeNeighbors[edgeA] = triB;
+    triB.edgeNeighbors[edgeB] = triA;
   }
 }
 
@@ -106,6 +125,16 @@ const protectedTriangles = new Set([
   spawnTriangle.id,
   ...spawnTriangle.neighbors.map((t) => t.id),
 ]);
+
+// Static per-triangle search data, computed once: A* heuristic (distance
+// to camp) and step cost to each neighbour (parallel to tri.neighbors).
+for (const tri of triangles) {
+  tri.heuristic = Math.hypot(tri.centroid.x - camp.x, tri.centroid.y - camp.y);
+  tri.neighborCosts = tri.neighbors.map((next) =>
+    Math.hypot(next.centroid.x - tri.centroid.x,
+               next.centroid.y - tri.centroid.y)
+    + Math.abs(next.centroid.y - camp.y) * 0.14);
+}
 
 
 // --- Routing: unique routes with likelihood percentages -----------------------
@@ -135,66 +164,85 @@ function pathCost(path) {
 
 // A* from startTri to any camp triangle. bannedNodes/bannedEdges support
 // Yen's spur searches; blockedExtra is a hovered wall piece not yet placed.
+// Scratch buffers reused across searches (stamp technique instead of
+// allocating Maps/Sets per call). Search order and heap tie-breaking are
+// unchanged, so returned paths are identical to the allocating version.
+const searchG = new Float64Array(triangles.length);
+const searchFrom = new Int32Array(triangles.length);
+const searchStamp = new Int32Array(triangles.length);
+const settledStamp = new Int32Array(triangles.length);
+let searchGen = 0;
+
 function findPath(startTri, blockedExtra = null, bannedNodes = null, bannedEdges = null) {
   const blocked = (tri) => tri.wallLevel > 0
     || (blockedExtra && blockedExtra.has(tri.id))
     || (bannedNodes && bannedNodes.has(tri.id));
   if (blocked(startTri)) return null;
-  const heuristic = (tri) => Math.hypot(tri.centroid.x - camp.x, tri.centroid.y - camp.y);
-  const gScore = new Map([[startTri.id, 0]]);
-  const cameFrom = new Map();
-  const heap = [[heuristic(startTri), startTri]];
-  const heapPush = (item) => {
-    heap.push(item);
-    let i = heap.length - 1;
+  searchGen += 1;
+  const gen = searchGen;
+  searchStamp[startTri.id] = gen;
+  searchG[startTri.id] = 0;
+  searchFrom[startTri.id] = -1;
+  const heapF = [startTri.heuristic];
+  const heapTri = [startTri];
+  const heapPush = (f, tri) => {
+    heapF.push(f);
+    heapTri.push(tri);
+    let i = heapF.length - 1;
     while (i > 0) {
       const parent = (i - 1) >> 1;
-      if (heap[parent][0] <= heap[i][0]) break;
-      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      if (heapF[parent] <= heapF[i]) break;
+      [heapF[parent], heapF[i]] = [heapF[i], heapF[parent]];
+      [heapTri[parent], heapTri[i]] = [heapTri[i], heapTri[parent]];
       i = parent;
     }
   };
   const heapPop = () => {
-    const top = heap[0];
-    const last = heap.pop();
-    if (heap.length > 0) {
-      heap[0] = last;
+    const top = heapTri[0];
+    const lastF = heapF.pop();
+    const lastTri = heapTri.pop();
+    if (heapF.length > 0) {
+      heapF[0] = lastF;
+      heapTri[0] = lastTri;
       let i = 0;
       for (;;) {
         const left = 2 * i + 1;
         const right = left + 1;
         let smallest = i;
-        if (left < heap.length && heap[left][0] < heap[smallest][0]) smallest = left;
-        if (right < heap.length && heap[right][0] < heap[smallest][0]) smallest = right;
+        if (left < heapF.length && heapF[left] < heapF[smallest]) smallest = left;
+        if (right < heapF.length && heapF[right] < heapF[smallest]) smallest = right;
         if (smallest === i) break;
-        [heap[smallest], heap[i]] = [heap[i], heap[smallest]];
+        [heapF[smallest], heapF[i]] = [heapF[i], heapF[smallest]];
+        [heapTri[smallest], heapTri[i]] = [heapTri[i], heapTri[smallest]];
         i = smallest;
       }
     }
     return top;
   };
-  const settled = new Set();
-  while (heap.length > 0) {
-    const [, current] = heapPop();
-    if (settled.has(current.id)) continue;
-    settled.add(current.id);
+  while (heapF.length > 0) {
+    const current = heapPop();
+    if (settledStamp[current.id] === gen) continue;
+    settledStamp[current.id] = gen;
     if (campTriangles.has(current.id)) {
       const path = [current];
       let node = current;
-      while (cameFrom.has(node.id)) {
-        node = cameFrom.get(node.id);
+      while (searchFrom[node.id] !== -1) {
+        node = triangles[searchFrom[node.id]];
         path.unshift(node);
       }
       return { path, cost: pathCost(path) };
     }
-    for (const next of current.neighbors) {
+    for (let i = 0; i < current.neighbors.length; i += 1) {
+      const next = current.neighbors[i];
       if (blocked(next) && !campTriangles.has(next.id)) continue;
       if (bannedEdges && bannedEdges.has(`${current.id}>${next.id}`)) continue;
-      const g = gScore.get(current.id) + stepCost(current, next);
-      if (g < (gScore.get(next.id) ?? Infinity)) {
-        gScore.set(next.id, g);
-        cameFrom.set(next.id, current);
-        heapPush([g + heuristic(next), next]);
+      const g = searchG[current.id] + current.neighborCosts[i];
+      const known = searchStamp[next.id] === gen ? searchG[next.id] : Infinity;
+      if (g < known) {
+        searchStamp[next.id] = gen;
+        searchG[next.id] = g;
+        searchFrom[next.id] = current.id;
+        heapPush(g + next.heuristic, next);
       }
     }
   }
@@ -254,7 +302,25 @@ function corridorSignature(path, components) {
 // Find the shortest route for each unique signature: the unconstrained
 // route, plus routes forced to the other side of each wall component (and
 // combinations when there are few components) via temporary side barriers.
+// Routes from a start triangle depend only on board state; cache them
+// per board version (rerouting many enemies after a placement, and the
+// guide refresh, reuse the same computation).
+let routesCache = { version: -1, byStart: new Map() };
 function candidateRoutes(startTri, blockedExtra = null) {
+  if (!blockedExtra) {
+    if (routesCache.version !== boardVersion) {
+      routesCache = { version: boardVersion, byStart: new Map() };
+    }
+    const cached = routesCache.byStart.get(startTri.id);
+    if (cached) return cached;
+    const routes = computeCandidateRoutes(startTri, null);
+    routesCache.byStart.set(startTri.id, routes);
+    return routes;
+  }
+  return computeCandidateRoutes(startTri, blockedExtra);
+}
+
+function computeCandidateRoutes(startTri, blockedExtra = null) {
   const first = findPath(startTri, blockedExtra);
   if (!first) return [];
   const components = wallComponents(blockedExtra);
@@ -271,18 +337,25 @@ function candidateRoutes(startTri, blockedExtra = null) {
       for (let j = i + 1; j < components.length; j += 1) flipSets.push([i, j]);
     }
     flipSets.push(components.map((_, i) => i));
+    // Side barriers per component, built once and reused by every flip
+    // set instead of rescanning all triangles per flip.
+    const sideBarriers = components.map((component) => {
+      const above = []; // barrier ids forcing a route below the component
+      const below = [];
+      for (const tri of triangles) {
+        if (Math.abs(tri.centroid.x - component.x) > 58) continue;
+        if (campTriangles.has(tri.id) || tri.id === spawnTriangle.id) continue;
+        if (tri.centroid.y > component.y + 8) above.push(tri.id);
+        if (tri.centroid.y < component.y - 8) below.push(tri.id);
+      }
+      return { A: above, B: below };
+    });
     const seenSignatures = new Set([baseSignature]);
     for (const flipSet of flipSets) {
       const barriers = new Set(blockedExtra || []);
       for (const i of flipSet) {
-        const component = components[i];
         const assigned = baseSignature[i] === 'A' ? 'B' : 'A';
-        for (const tri of triangles) {
-          if (Math.abs(tri.centroid.x - component.x) > 58) continue;
-          if (campTriangles.has(tri.id) || tri.id === spawnTriangle.id) continue;
-          if (assigned === 'A' && tri.centroid.y > component.y + 8) barriers.add(tri.id);
-          if (assigned === 'B' && tri.centroid.y < component.y - 8) barriers.add(tri.id);
-        }
+        for (const id of sideBarriers[i][assigned]) barriers.add(id);
       }
       const route = findPath(startTri, barriers);
       if (!route) continue;
@@ -384,6 +457,9 @@ const COVER_SLICES = 360;
 function coverRings(towerTri) { return towerTri.wallLevel + 2 + 1; }
 let boardVersion = 0;
 const coverCache = new Map();
+// Triangles currently carrying a tower, so per-frame combat and cover
+// invalidation iterate towers, not all 762 triangles.
+const towerTriangles = new Set();
 
 function computeCoverMap(towerTri) {
   // Analytic per direction (no sampling, so no patchiness): cast the ray
@@ -395,6 +471,20 @@ function computeCoverMap(towerTri) {
   const factors = new Float32Array(COVER_SLICES * radialBins);
   const hardBlocks = new Uint8Array(COVER_SLICES * radialBins);
   const from = towerTri.centroid;
+  // Blocking triangles that can intersect a ray of this range, collected
+  // once and reused for all 360 directions (instead of testing every
+  // triangle per direction). A triangle whose centroid is further than
+  // range + its own radius cannot touch the ray segment.
+  const blockers = [];
+  for (const tri of triangles) {
+    if (tri === towerTri) continue;
+    const level = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
+    if (level === 0) continue;
+    const dx = tri.centroid.x - from.x;
+    const dy = tri.centroid.y - from.y;
+    if (dx * dx + dy * dy > (range + tri.radius) ** 2) continue;
+    blockers.push({ tri, level });
+  }
   for (let i = 0; i < COVER_SLICES; i += 1) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
     const dir = { x: Math.cos(angle), y: Math.sin(angle) };
@@ -403,10 +493,12 @@ function computeCoverMap(towerTri) {
     // covered by segments at or before it: the open gap before a wall or
     // tower is full damage, cover starts at the segment itself.
     const segments = [];
-    for (const tri of triangles) {
-      if (tri === towerTri) continue;
-      const level = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
-      if (level === 0) continue;
+    for (const { tri, level } of blockers) {
+      // Exact reject: ray bounding box vs triangle bounding box.
+      if (Math.max(from.x, end.x) < tri.minX
+          || Math.min(from.x, end.x) > tri.maxX
+          || Math.max(from.y, end.y) < tri.minY
+          || Math.min(from.y, end.y) > tri.maxY) continue;
       if (!segmentIntersectsTriangle(from, end, tri.points)) continue;
       const dist = (tri.centroid.x - from.x) * dir.x
         + (tri.centroid.y - from.y) * dir.y;
@@ -444,8 +536,11 @@ function computeCoverMap(towerTri) {
 }
 
 function coverMap(towerTri) {
+  // Lazily (re)computed on first use after invalidation; boardChanged
+  // drops exactly the maps a change can affect, so a cached map is
+  // never stale for targeting, projectiles, or hover.
   let map = coverCache.get(towerTri.id);
-  if (!map || map.version !== boardVersion) {
+  if (!map) {
     map = computeCoverMap(towerTri);
     coverCache.set(towerTri.id, map);
   }
@@ -464,11 +559,27 @@ function cachedCoverFactor(towerTri, point) {
   return map.factors[slice * map.radialBins + bin];
 }
 
-// Board changed: every tower's firing map is recalculated up front.
-function boardChanged() {
+// Board changed. Only firing maps the change can affect are dropped:
+// a cached map (tower, or hovered wall triangle) is invalidated when a
+// changed triangle is the map's own triangle or lies within its range
+// (a blocking segment beyond range cannot colour any ring). Maps are
+// recomputed lazily on next use, so placing a wall far from every
+// tower costs no cover work at all. boardChanged() with no argument
+// (reset) drops everything.
+function boardChanged(changed = null) {
   boardVersion += 1;
-  for (const tri of triangles) {
-    if (tri.tower) coverMap(tri);
+  if (!changed) {
+    coverCache.clear();
+    return;
+  }
+  for (const id of [...coverCache.keys()]) {
+    const tri = triangles[id];
+    const range = towerRange(tri);
+    const affected = changed.some((other) => other === tri
+      || Math.hypot(other.centroid.x - tri.centroid.x,
+                    other.centroid.y - tri.centroid.y)
+         <= range + other.radius);
+    if (affected) coverCache.delete(id);
   }
 }
 
@@ -532,8 +643,7 @@ function pieceTriangles(seed, point) {
       const d = point ? (p.x - point.x) ** 2 + (p.y - point.y) ** 2 : 0;
       if (d < best) { best = d; vertex = p; }
     }
-    const vk = keyOf(vertex);
-    return triangles.filter((tri) => tri.points.some((p) => keyOf(p) === vk));
+    return vertexTriangles.get(keyOf(vertex)) || [];
   }
   const neighbors = sortedNeighbors(seed);
   const a = state.rotation % neighbors.length;
@@ -546,8 +656,21 @@ function pieceTriangles(seed, point) {
   }
 }
 
+// wallPlacement runs a pathfind to check the route stays open, and the
+// hover preview asks for it every frame; cache the last result. It only
+// depends on the piece cells, the board state, and current gold.
+let placementCache = { key: null, result: null };
 function wallPlacement(seed, point) {
   const cells = pieceTriangles(seed, point);
+  const key = `${boardVersion}|${state.gold}|`
+    + cells.map((t) => t.id).sort((a, b) => a - b).join(',');
+  if (placementCache.key === key) return placementCache.result;
+  const result = computeWallPlacement(cells);
+  placementCache = { key, result };
+  return result;
+}
+
+function computeWallPlacement(cells) {
   const raisable = cells.filter((tri) => tri.wallLevel < MAX_WALL_LEVEL);
   // Raising a triangle that already has a tower on it costs triple.
   const cost = raisable.reduce(
@@ -572,7 +695,7 @@ function placeWall(seed, point) {
   if (!ok) { if (reason) setMessage(reason); return false; }
   for (const tri of raisable) tri.wallLevel += 1;
   state.gold -= cost;
-  boardChanged();
+  boardChanged(raisable);
   refreshGuide();
   rerouteEnemies();
   setMessage('');
@@ -586,8 +709,9 @@ function placeTower(tri) {
   if (tri.tower) { setMessage('That wall triangle already has a tower.'); return; }
   if (state.gold < TOWER_COST) { setMessage(`Not enough gold (tower costs ${TOWER_COST}).`); return; }
   state.gold -= TOWER_COST;
-  tri.tower = { tri, cooldown: 0, angle: -Math.PI / 2 };
-  boardChanged();
+  tri.tower = { tri, cooldown: 0, angle: -Math.PI / 2, target: null };
+  towerTriangles.add(tri);
+  boardChanged([tri]);
   setMessage('');
   syncHud();
 }
@@ -596,13 +720,14 @@ function erase(tri) {
   if (!tri) return;
   if (tri.tower) {
     tri.tower = null;
+    towerTriangles.delete(tri);
     state.gold += Math.floor(TOWER_COST / 2);
   } else if (tri.wallLevel > 0) {
     tri.wallLevel -= 1;
     state.gold += Math.floor(WALL_COST / 2);
     if (tri.wallLevel === 0) { refreshGuide(); rerouteEnemies(); }
   }
-  boardChanged();
+  boardChanged([tri]);
   syncHud();
 }
 
@@ -689,10 +814,30 @@ function update(dt) {
     if (enemy.pathIndex >= enemy.path.length) enemy.reachedCamp = true;
   }
 
-  for (const tri of triangles) {
+  for (const tri of towerTriangles) {
     const tower = tri.tower;
-    if (!tower) continue;
     tower.cooldown -= dt;
+    if (tower.cooldown > 0) {
+      // Between shots only track the current target for the barrel
+      // angle; the full rescan below runs when a shot is due, so the
+      // chosen target (highest progress in range with cover factor
+      // > 0) is exactly the one the old every-frame scan picked.
+      const current = tower.target;
+      if (current && current.hp > 0) {
+        const dist = Math.hypot(current.x - tri.centroid.x,
+                                current.y - tri.centroid.y);
+        if (dist <= towerRange(tri) && dist >= towerDeadzone(tri)
+            && cachedCoverFactor(tri, current) > 0) {
+          tower.angle = Math.atan2(current.y - tri.centroid.y,
+                                   current.x - tri.centroid.x);
+        } else {
+          tower.target = null;
+        }
+      } else {
+        tower.target = null;
+      }
+      continue;
+    }
     let target = null;
     let targetFactor = 0;
     for (const enemy of state.enemies) {
@@ -706,15 +851,14 @@ function update(dt) {
         targetFactor = factor;
       }
     }
+    tower.target = target;
     if (target) {
       tower.angle = Math.atan2(target.y - tri.centroid.y, target.x - tri.centroid.x);
-      if (tower.cooldown <= 0) {
-        tower.cooldown = TOWER_INTERVAL;
-        state.projectiles.push({
-          x: tri.centroid.x, y: tri.centroid.y, target, sourceTri: tri,
-          damage: TOWER_DAMAGE * targetFactor,
-        });
-      }
+      tower.cooldown = TOWER_INTERVAL;
+      state.projectiles.push({
+        x: tri.centroid.x, y: tri.centroid.y, target, sourceTri: tri,
+        damage: TOWER_DAMAGE * targetFactor,
+      });
     }
   }
 
@@ -778,11 +922,43 @@ function update(dt) {
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 
-function tracePath(points) {
-  ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
-  ctx.closePath();
+function tracePath(points, c = ctx) {
+  c.beginPath();
+  c.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) c.lineTo(points[i].x, points[i].y);
+  c.closePath();
+}
+
+// Static board layer (hex fills, triangle subdivision, hex outlines),
+// rendered once and blitted each frame instead of ~900 path strokes.
+const boardLayer = document.createElement('canvas');
+boardLayer.width = W;
+boardLayer.height = H;
+{
+  const c = boardLayer.getContext('2d');
+  for (const hex of hexes) {
+    tracePath(hex.corners, c);
+    if (hex.dist <= BOARD_RADIUS) {
+      c.fillStyle = (hex.q - hex.r) % 2 === 0 ? '#182636' : '#15212f';
+      c.fill();
+    } else {
+      c.fillStyle = 'rgba(255,255,255,0.015)';
+      c.fill();
+    }
+  }
+  c.strokeStyle = 'rgba(148,180,220,0.16)';
+  c.lineWidth = 1;
+  for (const tri of triangles) {
+    tracePath(tri.points, c);
+    c.stroke();
+  }
+  for (const hex of hexes) {
+    tracePath(hex.corners, c);
+    c.strokeStyle = hex.dist <= BOARD_RADIUS
+      ? 'rgba(148,180,220,0.5)' : 'rgba(148,180,220,0.14)';
+    c.lineWidth = hex.dist <= BOARD_RADIUS ? 1.6 : 1;
+    c.stroke();
+  }
 }
 
 function drawStar(x, y, outer, inner) {
@@ -799,54 +975,16 @@ function drawStar(x, y, outer, inner) {
 
 function draw(time) {
   ctx.clearRect(0, 0, W, H);
-
-  // Hexagons: board filled, the ring beyond faint (walls may extend there).
-  for (const hex of hexes) {
-    tracePath(hex.corners);
-    if (hex.dist <= BOARD_RADIUS) {
-      ctx.fillStyle = (hex.q - hex.r) % 2 === 0 ? '#182636' : '#15212f';
-      ctx.fill();
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.015)';
-      ctx.fill();
-    }
-  }
-  // Triangle subdivision.
-  ctx.strokeStyle = 'rgba(148,180,220,0.16)';
-  ctx.lineWidth = 1;
-  for (const tri of triangles) {
-    if (tri.hex.dist > EXT_RADIUS) continue;
-    tracePath(tri.points);
-    ctx.stroke();
-  }
-  // Hexagon outlines on top.
-  for (const hex of hexes) {
-    tracePath(hex.corners);
-    ctx.strokeStyle = hex.dist <= BOARD_RADIUS
-      ? 'rgba(148,180,220,0.5)' : 'rgba(148,180,220,0.14)';
-    ctx.lineWidth = hex.dist <= BOARD_RADIUS ? 1.6 : 1;
-    ctx.stroke();
-  }
+  ctx.drawImage(boardLayer, 0, 0);
 
   // Guidelines: candidate routes with likelihood percentages. While a wall
   // piece is hovered, the expected routes with that piece placed are shown.
   const routesToDraw = state.previewRoutes || guideRoutes;
-  routesToDraw.forEach((route, index) => {
-    ctx.beginPath();
-    ctx.moveTo(spawn.x, spawn.y);
-    for (const tri of route.path) ctx.lineTo(tri.centroid.x, tri.centroid.y);
-    ctx.lineTo(camp.x, camp.y);
-    ctx.strokeStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
-    ctx.globalAlpha = 0.35 + 0.6 * (route.percent / 100);
-    ctx.lineWidth = 1.6 + 2.6 * (route.percent / 100);
-    ctx.setLineDash([9, 8]);
-    ctx.lineDashOffset = -(time / 28) % 17;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-    if (routesToDraw.length > 1 || state.previewRoutes) {
-      // Place the label where this route is farthest from the other routes,
-      // so labels for close splits don't overlap.
+  // Label anchor points depend only on the route set; compute them when
+  // the set changes, not every frame (the dash animation still moves).
+  if (draw.labelRoutes !== routesToDraw) {
+    draw.labelRoutes = routesToDraw;
+    draw.labelPoints = routesToDraw.map((route, index) => {
       let mid = route.path[Math.floor(route.path.length * 0.62)].centroid;
       let bestSeparation = -1;
       const from = Math.floor(route.path.length * 0.25);
@@ -863,6 +1001,26 @@ function draw(time) {
         });
         if (separation > bestSeparation) { bestSeparation = separation; mid = point; }
       }
+      return mid;
+    });
+  }
+  routesToDraw.forEach((route, index) => {
+    ctx.beginPath();
+    ctx.moveTo(spawn.x, spawn.y);
+    for (const tri of route.path) ctx.lineTo(tri.centroid.x, tri.centroid.y);
+    ctx.lineTo(camp.x, camp.y);
+    ctx.strokeStyle = ROUTE_COLORS[index % ROUTE_COLORS.length];
+    ctx.globalAlpha = 0.35 + 0.6 * (route.percent / 100);
+    ctx.lineWidth = 1.6 + 2.6 * (route.percent / 100);
+    ctx.setLineDash([9, 8]);
+    ctx.lineDashOffset = -(time / 28) % 17;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    if (routesToDraw.length > 1 || state.previewRoutes) {
+      // Label sits where this route is farthest from the other routes
+      // (anchor cached above), so labels for close splits don't overlap.
+      const mid = draw.labelPoints[index];
       const labelY = mid.y + (mid.y >= camp.y ? 30 : -14);
       const label = `${Math.round(route.percent)}%`;
       ctx.font = '700 14px system-ui, sans-serif';
@@ -903,10 +1061,7 @@ function draw(time) {
     for (let i = 0; i < 3; i += 1) {
       const a = tri.points[i];
       const b = tri.points[(i + 1) % 3];
-      const neighbour = tri.neighbors.find((n) => {
-        const keys = n.points.map(keyOf);
-        return keys.includes(keyOf(a)) && keys.includes(keyOf(b));
-      });
+      const neighbour = tri.edgeNeighbors[i];
       if (!neighbour || neighbour.wallLevel === 0) {
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -1027,8 +1182,7 @@ function draw(time) {
   }
 
   // Towers standing on their wall triangles.
-  for (const tri of triangles) {
-    if (!tri.tower) continue;
+  for (const tri of towerTriangles) {
     const { x, y } = tri.centroid;
     ctx.beginPath();
     ctx.arc(x, y, 11 + tri.wallLevel * 1.6, 0, Math.PI * 2);
@@ -1118,6 +1272,8 @@ function canvasPoint(event) {
 
 function triangleAt(point) {
   for (const tri of triangles) {
+    if (point.x < tri.minX || point.x > tri.maxX
+        || point.y < tri.minY || point.y > tri.maxY) continue;
     const [a, b, c] = tri.points;
     const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
     const alpha = ((b.y - c.y) * (point.x - c.x) + (c.x - b.x) * (point.y - c.y)) / d;
@@ -1143,17 +1299,32 @@ function applyTool(point) {
   else erase(tri);
 }
 
+// Hover preview: candidateRoutes is the expensive part, and pointermove
+// fires far more often than the hovered piece changes. Cache by the set
+// of newly blocked cells + board version; identical inputs, identical
+// routes.
+let previewCache = { key: null, routes: null };
 function updatePreview() {
   if (state.tool !== 'wall' || !state.hover) {
     state.previewRoutes = null;
     return;
   }
   const cells = pieceTriangles(state.hover, state.hoverPoint);
-  const newlyBlocked = new Set(
-    cells.filter((t) => t.wallLevel === 0).map((t) => t.id));
-  state.previewRoutes = newlyBlocked.size > 0
-    ? candidateRoutes(spawnTriangle, newlyBlocked)
-    : null;
+  const newlyBlocked = cells.filter((t) => t.wallLevel === 0);
+  if (newlyBlocked.length === 0) {
+    state.previewRoutes = null;
+    return;
+  }
+  const key = `${boardVersion}|`
+    + newlyBlocked.map((t) => t.id).sort((a, b) => a - b).join(',');
+  if (previewCache.key !== key) {
+    previewCache = {
+      key,
+      routes: candidateRoutes(spawnTriangle,
+                              new Set(newlyBlocked.map((t) => t.id))),
+    };
+  }
+  state.previewRoutes = previewCache.routes;
 }
 
 canvas.addEventListener('pointermove', (event) => {
@@ -1228,6 +1399,7 @@ document.getElementById('speed').addEventListener('click', (event) => {
 });
 document.getElementById('reset').addEventListener('click', () => {
   for (const tri of triangles) { tri.wallLevel = 0; tri.tower = null; }
+  towerTriangles.clear();
   boardChanged();
   Object.assign(state, {
     gold: 240, lives: 20, wave: 0, enemies: [], projectiles: [],
