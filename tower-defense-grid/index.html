@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tower Defense Grid — web-animations-playground</title>
   <meta name="description" content="A 2D tower defense on a hexagon grid subdivided into triangles. Build wall pieces from connected triangles, even beyond the grid, and place towers on top of them.">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
   <main id="app">
@@ -53,11 +53,21 @@
       <p id="message" role="status"></p>
     </header>
     <section id="stage">
-      <canvas id="game" width="1160" height="900"
-              aria-label="Tower defense board: hexagon grid subdivided into triangles, spawn portal on the left, star camp in the centre"></canvas>
+      <div id="map-wrap">
+        <canvas id="game" width="1160" height="900"
+                aria-label="Tower defense board: hexagon grid subdivided into triangles, spawn portal on the left, star camp in the centre"></canvas>
+        <div id="legend" aria-label="Tower hover colour legend">
+          <span class="legend-title">Tower hover</span>
+          <span><i class="swatch swatch-clear"></i>Full damage</span>
+          <span><i class="swatch swatch-partial"></i>Partial cover</span>
+          <span><i class="swatch swatch-full"></i>Full cover</span>
+          <span><i class="swatch swatch-blocked"></i>Completely blocked</span>
+          <span><i class="swatch swatch-deadzone"></i>Deadzone</span>
+        </div>
+      </div>
     </section>
     <noscript><p class="noscript">This page needs JavaScript to play.</p></noscript>
   </main>
-  <script src="main.js?v=21"></script>
+  <script src="main.js?v=22"></script>
 </body>
 </html>
