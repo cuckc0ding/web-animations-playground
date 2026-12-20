@@ -958,32 +958,51 @@ function draw(time) {
   if (hoverTowerTri) {
     const range = towerRange(hoverTowerTri);
     const dead = towerDeadzone(hoverTowerTri);
-    // Yellow segment slices of the range circle: each angular slice is
-    // coloured by the worst cover along that direction.
+    // Segment slices of the range circle, coloured per radial band: a
+    // blocking tower/wall shows as a band at its own distance, not as a
+    // whole pizza slice. Red = completely blocked, orange = full cover,
+    // yellow = partial cover, clear = full damage.
     const slices = COVER_SLICES;
     const map = coverMap(hoverTowerTri);
+    const inner = Math.max(dead, 14);
+    const classColors = {
+      hard: 'rgba(255,82,82,0.45)',
+      full: 'rgba(255,150,40,0.45)',
+      partial: 'rgba(255,213,79,0.42)',
+    };
     for (let i = 0; i < slices; i += 1) {
       const angle = (i / slices) * Math.PI * 2;
-      let worst = 1;
-      let hardBlock = false;
-      for (let j = 0; j < map.radialBins; j += 1) {
-        if (j * COVER_RADIAL_STEP < Math.max(dead + 16, 32)) continue;
-        worst = Math.min(worst, map.factors[i * map.radialBins + j]);
-        if (map.hardBlocks[i * map.radialBins + j]) hardBlock = true;
-      }
-      if (worst >= 1 && !hardBlock) continue;
       const a0 = angle - Math.PI / slices;
       const a1 = angle + Math.PI / slices;
-      ctx.beginPath();
-      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, range, a0, a1);
-      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
-              Math.max(dead, 14), a1, a0, true);
-      ctx.closePath();
-      // Red: completely blocked by a wall higher than the gun / a tower.
-      // Orange: full cover. Yellow: partial cover (reduced damage).
-      ctx.fillStyle = hardBlock ? 'rgba(255,82,82,0.45)'
-        : worst <= 0 ? 'rgba(255,150,40,0.45)' : 'rgba(255,213,79,0.42)';
-      ctx.fill();
+      let runClass = null;
+      let runStart = 0;
+      const flush = (endRadius) => {
+        if (!runClass) return;
+        ctx.beginPath();
+        ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+                endRadius, a0, a1);
+        ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+                runStart, a1, a0, true);
+        ctx.closePath();
+        ctx.fillStyle = classColors[runClass];
+        ctx.fill();
+        runClass = null;
+      };
+      for (let j = 0; j < map.radialBins; j += 1) {
+        const rMid = j * COVER_RADIAL_STEP;
+        const r0 = Math.max(inner, rMid - COVER_RADIAL_STEP / 2);
+        const r1 = Math.min(range, rMid + COVER_RADIAL_STEP / 2);
+        if (r1 <= inner) continue;
+        const factor = map.factors[i * map.radialBins + j];
+        const cls = map.hardBlocks[i * map.radialBins + j] ? 'hard'
+          : factor <= 0 ? 'full' : factor < 1 ? 'partial' : null;
+        if (cls !== runClass) {
+          flush(r0);
+          runClass = cls;
+          runStart = r0;
+        }
+        if (j === map.radialBins - 1) flush(r1);
+      }
     }
     ctx.beginPath();
     ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, range, 0, Math.PI * 2);
