@@ -1004,6 +1004,25 @@ function draw(time) {
         if (j === map.radialBins - 1) flush(r1);
       }
     }
+    // Crosshair layout: cross lines through the tower and concentric
+    // circles, one per level of the tower's full height + 1 (full height
+    // = wall level + 2 for the tower itself), equally spaced to range.
+    const fullHeight = hoverTowerTri.wallLevel + 2;
+    const rings = fullHeight + 1;
+    ctx.strokeStyle = 'rgba(110,231,200,0.22)';
+    ctx.lineWidth = 1;
+    for (let k = 1; k <= rings; k += 1) {
+      ctx.beginPath();
+      ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y,
+              (range * k) / rings, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(hoverTowerTri.centroid.x - range, hoverTowerTri.centroid.y);
+    ctx.lineTo(hoverTowerTri.centroid.x + range, hoverTowerTri.centroid.y);
+    ctx.moveTo(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y - range);
+    ctx.lineTo(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y + range);
+    ctx.stroke();
     ctx.beginPath();
     ctx.arc(hoverTowerTri.centroid.x, hoverTowerTri.centroid.y, range, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(110,231,200,0.35)';
