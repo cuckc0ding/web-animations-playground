@@ -944,7 +944,7 @@ function draw(time) {
   // Hovering a tower (or a wall triangle with the tower tool): show range,
   // height deadzone, and the dead zones walls/other towers create by cover
   // as segment slices of the range circle: red = completely blocked by a
-  // higher wall or another tower, yellow = full cover, pale = partial.
+  // higher wall or another tower, yellow = full cover, orange = partial.
   const hoverTowerTri = state.hover && !state.over
     && (state.hover.tower || (state.tool === 'tower' && state.hover.wallLevel > 0))
     ? state.hover : null;
@@ -973,9 +973,9 @@ function draw(time) {
               Math.max(dead, 14), a1, a0, true);
       ctx.closePath();
       // Red: completely blocked by a higher wall / another tower.
-      // Yellow: full cover from equal/lower wall. Pale: partial cover.
-      ctx.fillStyle = hardBlock ? 'rgba(255,82,82,0.42)'
-        : worst <= 0 ? 'rgba(255,213,79,0.38)' : 'rgba(255,213,79,0.16)';
+      // Yellow: full cover. Orange: partial cover (reduced damage).
+      ctx.fillStyle = hardBlock ? 'rgba(255,82,82,0.45)'
+        : worst <= 0 ? 'rgba(255,213,79,0.42)' : 'rgba(255,150,40,0.45)';
       ctx.fill();
     }
     ctx.beginPath();
