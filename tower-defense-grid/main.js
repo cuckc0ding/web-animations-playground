@@ -365,7 +365,9 @@ function segmentIntersectsTriangle(a, b, points) {
 }
 
 // Damage factor for a tower shooting at a point, given cover:
-// - another tower in the line of fire blocks the shot completely;
+// - another tower in the line of fire counts as a blocking segment of
+//   height its wall level + 2 (tower height), so a much higher tower can
+//   shoot over a lower one with partial cover, but not vice versa;
 // - the gun sits at its wall level: a blocking wall higher than that
 //   completely blocks the shot. The tower's height counts as two wall
 //   levels for cover, so its effective height is wallLevel + 2; a wall
@@ -388,17 +390,16 @@ function coverInfo(towerTri, targetPoint) {
     const maxY = Math.max(from.y, targetPoint.y) + R;
     if (tri.centroid.x < minX || tri.centroid.x > maxX
         || tri.centroid.y < minY || tri.centroid.y > maxY) continue;
-    if (tri.tower && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
-      return { factor: 0, hardBlock: true }; // another tower: complete block
-    }
-    if (tri.wallLevel > 0 && tri.wallLevel >= blockingLevel
+    // Blocking height: wall level, or wall level + 2 for a tower on it.
+    const triBlockingLevel = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
+    if (triBlockingLevel > 0 && triBlockingLevel >= blockingLevel
         && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
       // Highest blocking segment; among equals, the one nearest the target.
-      if (tri.wallLevel > blockingLevel || !blockingTri
+      if (triBlockingLevel > blockingLevel || !blockingTri
           || Math.hypot(tri.centroid.x - targetPoint.x, tri.centroid.y - targetPoint.y)
              < Math.hypot(blockingTri.centroid.x - targetPoint.x,
                           blockingTri.centroid.y - targetPoint.y)) {
-        blockingLevel = tri.wallLevel;
+        blockingLevel = triBlockingLevel;
         blockingTri = tri;
       }
     }
@@ -422,7 +423,7 @@ function coverInfo(towerTri, targetPoint) {
   const alignment = (toBlocking.x * blockingToTarget.x
                      + toBlocking.y * blockingToTarget.y)
     / (Math.hypot(toBlocking.x, toBlocking.y) * Math.max(1, distanceToWall));
-  if (distanceToWall <= blockingLevel * R && alignment > 0.85) {
+  if (!blockingTri.tower && distanceToWall <= blockingTri.wallLevel * R && alignment > 0.85) {
     return { factor: 1, hardBlock: false };
   }
   const effectiveHeight = towerTri.wallLevel + 2; // tower = two wall levels
