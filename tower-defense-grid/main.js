@@ -328,7 +328,7 @@ function pickRoute(routes) {
 
 // --- Game state -----------------------------------------------------------------
 
-const WALL_COST = 6; // per triangle, per level
+const WALL_COST = 6; // per triangle, per level (x3 under an existing tower)
 const MAX_WALL_LEVEL = 5;
 const WALL_COLORS = ['#8a6f4d', '#c47b3a', '#c94f38', '#8e4fa3', '#e3b93e'];
 const TOWER_COST = 70;
@@ -580,7 +580,9 @@ function pieceTriangles(seed, point) {
 function wallPlacement(seed, point) {
   const cells = pieceTriangles(seed, point);
   const raisable = cells.filter((tri) => tri.wallLevel < MAX_WALL_LEVEL);
-  const cost = raisable.length * WALL_COST;
+  // Raising a triangle that already has a tower on it costs triple.
+  const cost = raisable.reduce(
+    (sum, tri) => sum + WALL_COST * (tri.tower ? 3 : 1), 0);
   let ok = raisable.length > 0 && cost <= state.gold;
   let reason = '';
   if (cells.some((tri) => protectedTriangles.has(tri.id))) {

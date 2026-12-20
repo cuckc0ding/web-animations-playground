@@ -19,7 +19,8 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
 - **Wall pieces** are any combination of connected triangles: stamp a
   Single / Pair / Triad / Quad / Hexagon piece (Rotate button or `R`), or
   drag with the Single piece to paint a free-form connected shape.
-  6 gold per triangle per level. Placing a piece on top of existing walls
+  6 gold per triangle per level (triple for a triangle with a tower on
+  it). Placing a piece on top of existing walls
   stacks those triangles a level higher, up to level 5; the fill colour
   (tan → orange → rust → purple → gold) and a numeral denote the level.
 - **Towers** (70 gold) can only be placed on a wall triangle — no wall
