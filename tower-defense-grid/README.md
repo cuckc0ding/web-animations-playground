@@ -29,13 +29,11 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
   it cannot hit anything. Stacking more wall under an existing tower raises
   it too. They shoot the enemy furthest along the path within their
   range ring.
-- **Cover**: towers cannot shoot through other towers. A wall segment in
-  the firing line fully covers the target — a tower not directly on the
-  border of its wall cannot shoot over the wall in front of it — unless
-  the tower, counting as two wall levels tall on top of its wall, is at
-  least 2 levels higher than the blocking segment,
-  in which case it deals 25% damage, +12.5% for every additional level
-  of height advantage. An enemy close to the blocking wall is exposed
+- **Cover**: the gun sits at its wall level. A blocking wall higher than
+  the gun blocks completely, one at the same level gives full cover, and
+  only a gun above the blocking wall shoots over it with partial cover:
+  25% damage one level above, +12.5% per additional level. Another tower
+  in the line counts as a blocking segment of height its wall level + 2. An enemy close to the blocking wall is exposed
   again: within one triangle of a level-1 wall (two triangles of a
   level-2 wall, and so on) shooting resumes at full damage.
 - **Erase** refunds half. Keys `1`/`2`/`3` switch Wall/Tower/Erase.

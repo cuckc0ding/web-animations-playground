@@ -369,11 +369,11 @@ function segmentIntersectsTriangle(a, b, points) {
 //   height its wall level + 2 (tower height), so a much higher tower can
 //   shoot over a lower one with partial cover, but not vice versa;
 // - the gun sits at its wall level: a blocking wall higher than that
-//   completely blocks the shot. The tower's height counts as two wall
-//   levels for cover, so its effective height is wallLevel + 2; a wall
-//   segment in the firing line fully covers the target unless the tower's
-//   effective height is at least 2 levels higher than the highest
-//   blocking segment: then 25% damage, +12.5% per additional level;
+//   completely blocks the shot, and a blocking wall at the same level
+//   gives full cover. Only a gun above the blocking wall shoots over it
+//   with partial cover: 25% damage one level above, +12.5% per
+//   additional level. (The tower's two-level height counts when it is
+//   the blocking segment for another tower.)
 // - but an enemy close to the blocking wall is exposed again: within one
 //   triangle of a level-1 wall (two triangles of a level-2 wall, and so
 //   on) shooting resumes at full damage in that direction.
@@ -426,17 +426,17 @@ function coverInfo(towerTri, targetPoint) {
   if (!blockingTri.tower && distanceToWall <= blockingTri.wallLevel * R && alignment > 0.85) {
     return { factor: 1, hardBlock: false };
   }
-  const effectiveHeight = towerTri.wallLevel + 2; // tower = two wall levels
-  const heightAdvantage = effectiveHeight - blockingLevel;
-  // The gun is at its wall level: a higher blocking wall blocks completely.
+  // The gun is at its wall level: a higher blocking wall blocks
+  // completely, an equal one gives full cover, and only a gun above the
+  // blocking wall shoots over it with partial cover.
   if (blockingLevel > towerTri.wallLevel) {
     return { factor: 0, hardBlock: true };
   }
-  if (heightAdvantage < 2) {
-    return { factor: 0, hardBlock: false };
+  if (blockingLevel === towerTri.wallLevel) {
+    return { factor: 0, hardBlock: false }; // full cover
   }
   return {
-    factor: Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125),
+    factor: Math.min(1, 0.25 + 0.125 * (towerTri.wallLevel - blockingLevel - 1)),
     hardBlock: false,
   };
 }
