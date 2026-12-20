@@ -345,23 +345,21 @@ function towerDeadzone(tri) {
 // --- Cover -------------------------------------------------------------------
 // Segment vs triangle intersection (for line-of-sight checks).
 function segmentIntersectsTriangle(a, b, points) {
+  // Sample along the segment: robust for lines grazing corners/edges,
+  // where strict orientation tests miss the intersection.
   const orient = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   const inside = (p) => {
     const d1 = orient(points[0], points[1], p);
     const d2 = orient(points[1], points[2], p);
     const d3 = orient(points[2], points[0], p);
-    return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+    return !(((d1 < -0.001) || (d2 < -0.001) || (d3 < -0.001))
+             && ((d1 > 0.001) || (d2 > 0.001) || (d3 > 0.001)));
   };
-  if (inside(a) || inside(b)) return true;
-  const segmentsCross = (p1, p2, p3, p4) => {
-    const d1 = orient(p3, p4, p1);
-    const d2 = orient(p3, p4, p2);
-    const d3 = orient(p1, p2, p3);
-    const d4 = orient(p1, p2, p4);
-    return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
-  };
-  for (let i = 0; i < 3; i += 1) {
-    if (segmentsCross(a, b, points[i], points[(i + 1) % 3])) return true;
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const steps = Math.max(2, Math.ceil(length / 3));
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    if (inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return true;
   }
   return false;
 }
@@ -646,7 +644,8 @@ function update(dt) {
       if (tower.cooldown <= 0) {
         tower.cooldown = TOWER_INTERVAL;
         state.projectiles.push({
-          x: tri.centroid.x, y: tri.centroid.y, target, damage: TOWER_DAMAGE * targetFactor,
+          x: tri.centroid.x, y: tri.centroid.y, target, sourceTri: tri,
+          damage: TOWER_DAMAGE * targetFactor,
         });
       }
     }
@@ -655,6 +654,13 @@ function update(dt) {
   for (const shot of state.projectiles) {
     const target = shot.target;
     if (target.hp <= 0) { shot.dead = true; continue; }
+    // A shot cannot follow its target through a wall or another tower:
+    // if the target is now fully covered from the firing tower, the shot
+    // is blocked.
+    if (shot.sourceTri && coverFactor(shot.sourceTri, target) <= 0) {
+      shot.dead = true;
+      continue;
+    }
     const dx = target.x - shot.x;
     const dy = target.y - shot.y;
     const dist = Math.hypot(dx, dy);
