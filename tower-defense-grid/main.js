@@ -399,8 +399,10 @@ function computeCoverMap(towerTri) {
     const angle = (i / COVER_SLICES) * Math.PI * 2;
     const dir = { x: Math.cos(angle), y: Math.sin(angle) };
     const end = { x: from.x + dir.x * range, y: from.y + dir.y * range };
-    let blockingLevel = 0;
-    let hardDistance = Infinity;
+    // Blocking segments along this ray, nearest first. A ring is only
+    // covered by segments at or before it: the open gap before a wall or
+    // tower is full damage, cover starts at the segment itself.
+    const segments = [];
     for (const tri of triangles) {
       if (tri === towerTri) continue;
       const level = tri.tower ? tri.wallLevel + 2 : tri.wallLevel;
@@ -409,20 +411,20 @@ function computeCoverMap(towerTri) {
       const dist = (tri.centroid.x - from.x) * dir.x
         + (tri.centroid.y - from.y) * dir.y;
       if (dist <= 0) continue;
-      blockingLevel = Math.max(blockingLevel, level);
-      if (level > towerTri.wallLevel) {
-        hardDistance = Math.min(hardDistance, dist);
-      }
+      segments.push({ level, dist });
     }
+    segments.sort((a, b) => a.dist - b.dist);
     for (let j = 0; j < radialBins; j += 1) {
       const ringOuter = (j + 1) * ringWidth;
+      let blockingLevel = 0;
+      for (const seg of segments) {
+        if (seg.dist > ringOuter) break;
+        blockingLevel = Math.max(blockingLevel, seg.level);
+      }
       let factor;
       let hard = 0;
-      if (hardDistance <= ringOuter) {
-        // Band at/after a segment higher than the gun (wall, or another
-        // tower counting as wall level + 2): completely blocked. A shot
-        // through the gap beside that segment is unaffected.
-        factor = 0; hard = 1;
+      if (blockingLevel > towerTri.wallLevel) {
+        factor = 0; hard = 1; // segment higher than the gun, at/before ring
       } else if (j < towerTri.wallLevel - 1) {
         factor = 0; // deadzone bands (drawn dark red)
       } else if (j === radialBins - 1 || blockingLevel === 0) {
