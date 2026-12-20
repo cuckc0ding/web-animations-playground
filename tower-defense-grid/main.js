@@ -371,19 +371,35 @@ function segmentIntersectsTriangle(a, b, points) {
 // - a wall segment in the firing line fully covers the target (a tower not
 //   on the border of its wall cannot shoot over the wall in front of it)
 //   unless the tower's wall is at least 2 levels higher than the highest
-//   blocking segment: then 25% damage, +12.5% per additional level.
+//   blocking segment: then 25% damage, +12.5% per additional level;
+// - but an enemy close to the blocking wall is exposed again: within one
+//   triangle of a level-1 wall (two triangles of a level-2 wall, and so
+//   on) shooting resumes at full damage in that direction.
 function coverFactor(towerTri, targetPoint) {
   const from = towerTri.centroid;
   let blockingLevel = 0;
+  let blockingTri = null;
   for (const tri of triangles) {
     if (tri === towerTri) continue;
     if (tri.tower && segmentIntersectsTriangle(from, targetPoint, tri.points)) return 0;
-    if (tri.wallLevel > blockingLevel
+    if (tri.wallLevel > 0 && tri.wallLevel >= blockingLevel
         && segmentIntersectsTriangle(from, targetPoint, tri.points)) {
-      blockingLevel = tri.wallLevel;
+      // Highest blocking segment; among equals, the one nearest the target.
+      if (tri.wallLevel > blockingLevel || !blockingTri
+          || Math.hypot(tri.centroid.x - targetPoint.x, tri.centroid.y - targetPoint.y)
+             < Math.hypot(blockingTri.centroid.x - targetPoint.x,
+                          blockingTri.centroid.y - targetPoint.y)) {
+        blockingLevel = tri.wallLevel;
+        blockingTri = tri;
+      }
     }
   }
   if (blockingLevel === 0) return 1;
+  // Enemy at the foot of the blocking wall is exposed: within one triangle
+  // per wall level, shooting resumes at full damage.
+  const distanceToWall = Math.hypot(blockingTri.centroid.x - targetPoint.x,
+                                    blockingTri.centroid.y - targetPoint.y);
+  if (distanceToWall <= blockingLevel * R) return 1;
   const heightAdvantage = towerTri.wallLevel - blockingLevel;
   if (heightAdvantage < 2) return 0;
   return Math.min(1, 0.25 + (heightAdvantage - 2) * 0.125);

@@ -33,7 +33,9 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
   border of its wall cannot shoot over the wall in front of it — unless
   the tower's wall is at least 2 levels higher than the blocking segment,
   in which case it deals 25% damage, +12.5% for every additional level
-  of height advantage.
+  of height advantage. An enemy close to the blocking wall is exposed
+  again: within one triangle of a level-1 wall (two triangles of a
+  level-2 wall, and so on) shooting resumes at full damage.
 - **Erase** refunds half. Keys `1`/`2`/`3` switch Wall/Tower/Erase.
 - Waves scale in count, health and speed; kills pay gold, clearing a wave
   pays a bonus, and each enemy reaching the camp costs a life.
