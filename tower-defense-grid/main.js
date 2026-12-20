@@ -432,6 +432,14 @@ function coverInfo(towerTri, targetPoint) {
   if (blockingLevel > towerTri.wallLevel) {
     return { factor: 0, hardBlock: true };
   }
+  // The furthest ring of the crosshair layout (full height + 1 rings) is
+  // exposed: full damage there despite cover, unless completely blocked.
+  const rings = towerTri.wallLevel + 2 + 1;
+  const range = towerRange(towerTri);
+  const distance = Math.hypot(targetPoint.x - from.x, targetPoint.y - from.y);
+  if (distance > range - range / rings) {
+    return { factor: 1, hardBlock: false };
+  }
   if (blockingLevel === towerTri.wallLevel) {
     return { factor: 0, hardBlock: false }; // full cover
   }
