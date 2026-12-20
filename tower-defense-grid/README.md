@@ -25,7 +25,8 @@ A 2D tower defense on a hexagon grid subdivided into triangles.
   (tan → orange → rust → purple → gold) and a numeral denote the level.
 - **Towers** (70 gold) can only be placed on a wall triangle — no wall
   below, no tower. Range grows with wall level (150 + 38 per extra level),
-  but so does a deadzone around the tower (30 per extra level) inside which
+  but so does a deadzone around the tower (one crosshair ring per extra
+  level) inside which
   it cannot hit anything. Stacking more wall under an existing tower raises
   it too. They shoot the enemy furthest along the path within their
   range ring.

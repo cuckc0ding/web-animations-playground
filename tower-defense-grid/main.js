@@ -334,13 +334,15 @@ const WALL_COLORS = ['#8a6f4d', '#c47b3a', '#c94f38', '#8e4fa3', '#e3b93e'];
 const TOWER_COST = 70;
 const TOWER_RANGE = 150; // at wall level 1
 const RANGE_PER_LEVEL = 38;
-const DEADZONE_PER_LEVEL = 30; // level 1 has no deadzone
 
 function towerRange(tri) {
   return TOWER_RANGE + RANGE_PER_LEVEL * (tri.wallLevel - 1);
 }
 function towerDeadzone(tri) {
-  return DEADZONE_PER_LEVEL * (tri.wallLevel - 1);
+  // Deadzone extends over whole crosshair bands: one ring (of the
+  // full-height + 1 rings) per wall level above 1. Level 1: none.
+  const rings = tri.wallLevel + 2 + 1;
+  return (towerRange(tri) / rings) * (tri.wallLevel - 1);
 }
 // --- Cover -------------------------------------------------------------------
 // Segment vs triangle intersection (for line-of-sight checks).
