@@ -170,10 +170,11 @@ function renderRoles(){
   $('tab-roles').innerHTML=Object.entries(ROLES).map(([name,r])=>{
     const lvl=S.levels[name];
     const pos={'Animal Handler':'0% 0%','Armorer':'50% 0%','Medic':'100% 0%','Navigator':'0% 100%','Scout':'50% 100%','Tactician':'100% 100%'}[name];
-    return `<div class="role ${S.chosen===name?'sel':''}"><div class="role-img" role="img" aria-label="${name}" style="background-image:url(${ROLE_SHEET});background-position:${pos}"></div><div class="role-body">
+    return `<div class="role ${S.chosen===name?'sel':''}"><div class="role-img" role="img" aria-label="${name}" style="background-image:url(${ROLE_SHEET});background-position:${pos}"></div><div class="role-head"><div class="role-body">
       <b>${name}</b> <span class="pips">${'●'.repeat(lvl)}${'○'.repeat(5-lvl)}</span> LVL ${lvl}
       <p class="muted">${esc(r.desc)}</p>
       ${lvl>0?`<p><b>Insight ${lvl}:</b> ${esc(r.insight[lvl])}</p>`:'<p class="muted">No Insight at LVL 0.</p>'}
+      </div></div>
       <details><summary>All Insight &amp; challenges</summary>
       <table>${[1,2,3,4,5].map(l=>`<tr><td>LVL ${l}</td><td>${esc(r.insight[l])}</td></tr>`).join('')}</table>
       <table>${[3,4,5].map(l=>`<tr><td>Challenge ${l}</td><td>${esc(r.challenge[l])}</td></tr>`).join('')}</table></details>
@@ -181,7 +182,7 @@ function renderRoles(){
       <button class="ghost" data-ch-fail="${name}">Challenge failed (−1 LVL)</button></div>`:''}
       <div class="row"><button class="ghost" data-lvl="${name}|-1">− LVL</button>
       <button class="ghost" data-lvl="${name}|1">+ LVL</button></div>
-    </div></div>`;}).join('')+
+    </div>`;}).join('')+
    `<div class="card"><h2>Insight Burden</h2>
     <table><tr><th>LVL</th><th>Burden</th><th>Frequency</th></tr>
     ${[[1,1,'1×1'],[2,3,'2×1, 1×2'],[3,6,'3×1, 2×2, 1×3'],[4,10,'4×1, 3×2, 2×3, 1×4'],[5,15,'5×1, 4×2, 3×3, 2×4, 1×5']]
