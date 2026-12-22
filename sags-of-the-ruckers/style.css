@@ -36,5 +36,5 @@ details{margin:8px 0}summary{cursor:pointer;color:#f0b35e;font-weight:600;paddin
 
 .role{display:flex;gap:12px}
 .role-body{flex:1;min-width:0}
-.role-img{order:2;flex:0 0 34%;max-width:170px;min-height:190px;border-radius:10px;background-size:300% 200%;background-repeat:no-repeat;border:1px solid #4a4234}
-@media(max-width:480px){.role-img{flex-basis:38%;min-height:160px}}
+.role-img{order:2;flex:0 0 34%;max-width:170px;height:190px;align-self:flex-start;position:sticky;top:52px;border-radius:10px;background-size:300% 200%;background-repeat:no-repeat;border:1px solid #4a4234}
+@media(max-width:480px){.role-img{flex-basis:38%;height:160px}}
