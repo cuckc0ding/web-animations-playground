@@ -102,6 +102,25 @@ const training=()=>Math.min(S.attended, Object.values(S.levels).reduce((a,b)=>a+
 const primingCost=()=>Math.max(1,(ownedRoles().length||1)*(S.difficulty-training()));
 function log(m){S.log.unshift(new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' '+m);S.log=S.log.slice(0,60);save();}
 
+
+function primeBlock(ctx){
+  const owned=ownedRoles(), cost=primingCost(), left=Math.max(0,training()-S.insightUsed);
+  const usable=owned.map(r=>`<li><b>${r} Insight ${S.levels[r]}:</b> ${esc(ROLES[r].insight[S.levels[r]])}</li>`).join('');
+  return `<div class="prime"><h4>Prime for this ${esc(ctx)}</h4>
+   <p><b>${cost} burpees</b> = #roles (${owned.length||1}) × (#difficulty ${S.difficulty} − #training ${training()}), min 1.
+   Insight pool left this session: <b>${left}/${training()}</b>${S.primed?` · currently primed: <b>${esc(S.primed)}</b>`:''}</p>
+   ${owned.length?`<p class="muted">Insight you can use:</p><ul>${usable}</ul>`:'<p class="muted">No Insight available yet — level a role above LVL 0 first (Roles tab).</p>'}
+   ${owned.length>=2?'<p class="muted">Super Priming: prime wearing ruck → 2 Insights from different roles.</p>':''}
+   ${owned.length>=3?'<p class="muted">Limitless Priming: sandbag overhead burpee 40#→3 / 60#→4 / 80#→5 Insights.</p>':''}
+   <button class="ghost" data-prime="${esc(ctx)}" ${owned.length&&left>0?'':'disabled'}>Prime (${cost} burpees done)</button></div>`;
+}
+function bindPrime(){
+  document.querySelectorAll('[data-prime]').forEach(b=>b.onclick=()=>{
+    S.primed=S.chosen&&S.levels[S.chosen]>0?S.chosen:ownedRoles()[0];
+    log(`Primed for ${b.dataset.prime} (${primingCost()} burpees) — ${S.primed} Insight ready.`);
+    save();render();});
+}
+
 function hud(){
   $('hud').innerHTML =
    `<span>Session ${S.session}</span><span>#difficulty ${S.difficulty}</span>`+
@@ -218,6 +237,7 @@ function renderWod(){
       <p class="muted">Animal movements count front-2-limb placements (bear crawl: each hand = 1 ct).
       Combination exercises: ${COMBOS.join(', ')}.
       ${w.format==='Time Hack'?'Time Hack failure: severity += cumulative started minutes.':''}</p>
+      ${primeBlock('WOD')}
       <div class="row"><button class="ghost" id="btn-timer">Start ${w.minutes} min timer</button>
       <button class="ghost" id="btn-wod-done">WOD done</button></div>
       <div id="timer-out" class="big"></div>`:''}
@@ -240,7 +260,7 @@ function renderEncounter(){
   <div class="card"><h2>Random Encounter check</h2>
     <p>Every ~10 min on the move: GM rolls d20. Encounter avoided only if roll &gt; #difficulty + severity (${S.difficulty}+${S.severity}=${S.difficulty+S.severity}).</p>
     <button class="act" id="btn-enc">Roll d20</button>
-    <div id="enc-out" class="center"></div>
+    <div id="enc-out" class="center"></div>${primeBlock('encounter')}
   </div>
   <div class="card"><h2>Encounter table (severity ${Math.max(1,S.severity)})</h2>
     <table>${list.map((e,i)=>`<tr><td>${i+1}</td><td><b>${esc(e[0])}</b><br>${esc(e[1])}</td></tr>`).join('')}</table>
@@ -301,7 +321,7 @@ function renderCampaigns(){
       <button class="${sel?'ghost':'act'}" data-campaign="${c.id}">${sel?'Selected campaign':'Choose this campaign'}</button>
       ${c.sessions.map((s,i)=>`<details ${sel&&i===done.length?'open':''}>
         <summary>${done.includes(i)?'✅':'⬜'} ${esc(s[0])}</summary>
-        <p>${esc(s[1])}</p>
+        <p>${esc(s[1])}</p>${primeBlock('campaign session')}
         <button class="ghost" data-session-done="${c.id}|${i}">${done.includes(i)?'Mark not done':'Mark done'}</button>
       </details>`).join('')}
      </div>`;}).join('');
@@ -317,7 +337,7 @@ function renderCampaigns(){
     save(); render();});
 }
 
-function render(){hud();renderCampaigns();renderSession();renderRoles();renderWod();renderEncounter();renderDice();renderRules();}
+function render(){hud();renderCampaigns();renderSession();renderRoles();renderWod();renderEncounter();renderDice();renderRules();bindPrime();}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x===b));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.id==='tab-'+b.dataset.tab));});
