@@ -180,7 +180,7 @@ function renderRoles(){
       <table>${[3,4,5].map(l=>`<tr><td>Challenge ${l}</td><td>${esc(r.challenge[l])}</td></tr>`).join('')}</table></details>
       ${lvl>=3?`<div class="row"><button class="ghost" data-ch-ok="${name}">Challenge done (keep LVL)</button>
       <button class="ghost" data-ch-fail="${name}">Challenge failed (−1 LVL)</button></div>`:''}
-      <div class="row"><button class="ghost" data-lvl="${name}|-1">− LVL</button>
+      <div class="row"><button class="ghost" data-lvl="${name}|-1" ${lvl<4?'disabled title="Available from LVL 4"':''}>− LVL</button>
       <button class="ghost" data-lvl="${name}|1">+ LVL</button></div>
     </div>`;}).join('')+
    `<div class="card"><h2>Insight Burden</h2>
