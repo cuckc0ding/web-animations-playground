@@ -1,0 +1,35 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,sans-serif;background:#1c1a17;color:#ece5d8;padding-bottom:env(safe-area-inset-bottom)}
+header{padding:14px 16px 6px}
+h1{margin:0;font-size:1.35rem;letter-spacing:.02em}
+#hud{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:.8rem}
+#hud span{background:#2c2822;border:1px solid #4a4234;border-radius:999px;padding:3px 10px}
+nav{display:flex;position:sticky;top:0;background:#1c1a17;z-index:5;border-bottom:1px solid #4a4234;overflow-x:auto}
+nav button{flex:1;background:none;border:none;color:#b8ab90;padding:12px 6px;font-size:.92rem;white-space:nowrap;cursor:pointer}
+nav button.active{color:#f0b35e;border-bottom:3px solid #f0b35e;font-weight:700}
+main{padding:14px 14px 40px;max-width:640px;margin:0 auto}
+.tab{display:none}.tab.active{display:block}
+.card{background:#26221c;border:1px solid #4a4234;border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 8px;font-size:1.05rem;color:#f0b35e}
+.card h3{margin:12px 0 6px;font-size:.95rem}
+p,li{line-height:1.45;font-size:.93rem}
+button.act{background:#f0b35e;color:#1c1a17;border:none;border-radius:10px;padding:12px 16px;font-size:1rem;font-weight:700;width:100%;margin:6px 0;cursor:pointer}
+button.ghost{background:#2c2822;color:#ece5d8;border:1px solid #4a4234;border-radius:10px;padding:10px 14px;font-size:.95rem;width:100%;margin:6px 0;cursor:pointer}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+label{font-size:.85rem;color:#b8ab90;display:block;margin:8px 0 4px}
+input,select{width:100%;background:#171410;color:#ece5d8;border:1px solid #4a4234;border-radius:8px;padding:10px;font-size:1rem}
+.big{font-size:2.6rem;font-weight:800;text-align:center;margin:10px 0;color:#f0b35e}
+.center{text-align:center}
+.muted{color:#b8ab90;font-size:.85rem}
+.role{border:1px solid #4a4234;border-radius:12px;padding:10px;margin:8px 0;background:#211d17}
+.role.sel{border-color:#f0b35e}
+.pips{letter-spacing:3px;color:#f0b35e}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td,th{border-bottom:1px solid #3a342a;padding:6px 4px;text-align:left;vertical-align:top}
+.log{font-size:.85rem;color:#b8ab90;max-height:180px;overflow:auto}
+.log div{padding:3px 0;border-bottom:1px dotted #3a342a}
+.dicegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.dicegrid button{padding:14px 0;font-size:1.05rem}
+details{margin:8px 0}summary{cursor:pointer;color:#f0b35e;font-weight:600;padding:6px 0}
