@@ -40,4 +40,4 @@ details{margin:8px 0}summary{cursor:pointer;color:#f0b35e;font-weight:600;paddin
 .role-img{order:2;flex:0 0 34%;max-width:170px;height:190px;align-self:flex-start;border-radius:10px;background-size:300% 200%;background-repeat:no-repeat;border:1px solid #4a4234}
 @media(max-width:480px){.role-img{flex-basis:38%;height:160px}}
 
-tr.locked{opacity:.38}
+tr.locked td{color:#6f6a5e}
