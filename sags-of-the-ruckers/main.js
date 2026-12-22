@@ -90,8 +90,9 @@ const KEY='saga-ruckers-v1';
 let S = JSON.parse(localStorage.getItem(KEY)||'null') || {
   difficulty:10, members:2, severity:0, attended:0, session:1,
   levels:Object.fromEntries(Object.keys(ROLES).map(r=>[r,0])),
-  chosen:null, primed:null, insightUsed:0, log:[], wod:null, encounterTimer:null,
+  chosen:null, primed:null, insightUsed:0, log:[], wod:null, encounterTimer:null, campaignId:null, campaignDone:{},
 };
+S.campaignDone=S.campaignDone||{}; S.campaignId=S.campaignId||null;
 const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -283,7 +284,38 @@ function renderRules(){
   </div>`;
 }
 
-function render(){hud();renderSession();renderRoles();renderWod();renderEncounter();renderDice();renderRules();}
+
+function renderCampaigns(){
+  $('tab-campaigns').innerHTML =
+   `<div class="card"><h2>Choose your campaign</h2>
+    <p class="muted">All campaigns: #difficulty 10. Choosing one sets the campaign difficulty and tracks session progress; role levels reset when a campaign is completed.</p></div>`+
+   CAMPAIGNS.map(c=>{
+     const done=S.campaignDone[c.id]||[];
+     const sel=S.campaignId===c.id;
+     return `<div class="card" ${sel?'style="border-color:#f0b35e"':''}>
+      <h2>${esc(c.name)}${sel?' ✓':''}</h2>
+      <p class="muted">${esc(c.kind)} · #difficulty ${c.difficulty} · ${done.length}/${c.sessions.length} done</p>
+      <p>${esc(c.desc)}</p>
+      <button class="${sel?'ghost':'act'}" data-campaign="${c.id}">${sel?'Selected campaign':'Choose this campaign'}</button>
+      ${c.sessions.map((s,i)=>`<details ${sel&&i===done.length?'open':''}>
+        <summary>${done.includes(i)?'✅':'⬜'} ${esc(s[0])}</summary>
+        <p>${esc(s[1])}</p>
+        <button class="ghost" data-session-done="${c.id}|${i}">${done.includes(i)?'Mark not done':'Mark done'}</button>
+      </details>`).join('')}
+     </div>`;}).join('');
+  document.querySelectorAll('[data-campaign]').forEach(b=>b.onclick=()=>{
+    const c=CAMPAIGNS.find(x=>x.id===b.dataset.campaign);
+    S.campaignId=c.id; S.difficulty=c.difficulty;
+    log(`Campaign chosen: ${c.name} (#difficulty ${c.difficulty}).`); save(); render();});
+  document.querySelectorAll('[data-session-done]').forEach(b=>b.onclick=()=>{
+    const [id,i]=b.dataset.sessionDone.split('|'); const idx=+i;
+    S.campaignDone[id]=S.campaignDone[id]||[];
+    const arr=S.campaignDone[id];
+    if(arr.includes(idx)) S.campaignDone[id]=arr.filter(x=>x!==idx); else arr.push(idx);
+    save(); render();});
+}
+
+function render(){hud();renderCampaigns();renderSession();renderRoles();renderWod();renderEncounter();renderDice();renderRules();}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x===b));
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.id==='tab-'+b.dataset.tab));});
