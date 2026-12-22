@@ -176,8 +176,8 @@ function renderRoles(){
       ${lvl>0?`<p><b>Insight ${lvl}:</b> ${esc(r.insight[lvl])}</p>`:'<p class="muted">No Insight at LVL 0.</p>'}
       </div><div class="role-img" role="img" aria-label="${name}" style="background-image:url(${ROLE_SHEET});background-position:${pos}"></div></div>
       <details><summary>All Insight &amp; challenges</summary>
-      <table>${[1,2,3,4,5].map(l=>`<tr><td>LVL ${l}</td><td>${esc(r.insight[l])}</td></tr>`).join('')}</table>
-      <table>${[3,4,5].map(l=>`<tr><td>Challenge ${l}</td><td>${esc(r.challenge[l])}</td></tr>`).join('')}</table></details>
+      <table>${[1,2,3,4,5].map(l=>`<tr class="${l>lvl?'locked':''}"><td>LVL ${l}</td><td>${esc(r.insight[l])}</td></tr>`).join('')}</table>
+      <table>${[3,4,5].map(l=>`<tr class="${l>lvl?'locked':''}"><td>Challenge ${l}</td><td>${esc(r.challenge[l])}</td></tr>`).join('')}</table></details>
       ${lvl>=3?`<div class="row"><button class="ghost" data-ch-ok="${name}">Challenge done (keep LVL)</button>
       <button class="ghost" data-ch-fail="${name}">Challenge failed (−1 LVL)</button></div>`:''}
       <div class="row"><button class="ghost" data-lvl="${name}|-1" ${lvl<4?'disabled title="Available from LVL 4"':''}>− LVL</button>
