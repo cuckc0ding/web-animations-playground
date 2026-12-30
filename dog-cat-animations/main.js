@@ -419,9 +419,9 @@ if (typeof document !== "undefined") {
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     frisbee = {
       x: petX + 16, y: 24,
-      vx: clamp(dx * 0.00045, -0.055, 0.055) || petDir * 0.018,
+      vx: clamp(dx * 0.0006, -0.07, 0.07) || petDir * 0.022,
       vy: clamp(dy * 0.00055, -0.085, -0.02),
-      phase: "fly",
+      phase: "fly", born: performance.now(),
     };
     renderUI();
   }
@@ -528,15 +528,22 @@ if (typeof document !== "undefined") {
           f.vy = Math.abs(f.vy) > 0.02 ? -Math.abs(f.vy) * 0.35 : 0;
           f.vx *= 0.7;
         }
-        // pet runs under the frisbee; direction flips only with a deadband
+        // pet runs to the predicted landing spot; direction flips only with a deadband
+        let px = f.x, py = f.y, pvx = f.vx, pvy = f.vy;
+        for (let i = 0; i < 240 && py < 38; i++) {
+          pvy += 16.7 * 0.00022; px += pvx * 16.7; py += pvy * 16.7;
+          if (px < 3) { px = 3; pvx = Math.abs(pvx) * 0.8; }
+          if (px > 61) { px = 61; pvx = -Math.abs(pvx) * 0.8; }
+          if (py < 2) { py = 2; pvy = Math.abs(pvy) * 0.6; }
+        }
         const center = petX + 16;
-        if (f.x > center + 3) petDir = 1;
-        else if (f.x < center - 3) petDir = -1;
-        const target = Math.max(0, Math.min(32, f.x - 16));
+        if (px > center + 3) petDir = 1;
+        else if (px < center - 3) petDir = -1;
+        const target = Math.max(0, Math.min(32, px - 16));
         petX += Math.sign(target - petX) * Math.min(Math.abs(target - petX), dt * 0.02);
         const dxMouth = Math.abs(f.x - mouthX());
         const mouthY = oy + petJump + 11;
-        if (dxMouth < 6 && Math.abs(f.y - mouthY) < 6) {
+        if (t - f.born > 450 && f.vy > -0.005 && dxMouth < 6 && Math.abs(f.y - mouthY) < 6) {
           f.phase = "caught"; f.until = t + 500; // standing-level or jump catch
         } else if (f.y >= 37 && Math.abs(f.x - (petX + 16)) < 14) {
           f.phase = "caught"; f.until = t + 500; // picked up from the ground
