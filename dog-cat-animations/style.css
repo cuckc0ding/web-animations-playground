@@ -1,0 +1,225 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #fdf6ec; color: #4a3826; text-align: center;
+}
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { margin: 8px 0 4px; font-size: 1.7rem; }
+.hint { margin: 0 0 16px; color: #8a7358; }
+
+.picker { display: flex; gap: 10px; justify-content: center; margin-bottom: 14px; }
+.pick, .controls button {
+  font: inherit; font-weight: 600; cursor: pointer;
+  border: 2px solid #e3cfae; background: #fff; color: #4a3826;
+  border-radius: 999px; padding: 10px 20px; transition: all .15s;
+}
+.pick:hover, .controls button:hover { border-color: #e8a34c; transform: translateY(-1px); }
+.pick.active, .controls button.active { background: #f6a93b; border-color: #f6a93b; color: #fff; }
+
+.stage {
+  position: relative; border-radius: 24px; overflow: hidden; cursor: pointer;
+  background: linear-gradient(#bfe6f7 0 62%, #a8dd9a 62% 100%);
+  box-shadow: 0 10px 30px rgba(90, 60, 20, .18);
+  -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.sun {
+  position: absolute; top: 22px; left: 26px; width: 52px; height: 52px;
+  border-radius: 50%; background: #ffd93b; box-shadow: 0 0 34px #ffe98a;
+}
+.cloud {
+  position: absolute; width: 84px; height: 26px; border-radius: 999px;
+  background: rgba(255,255,255,.9); animation: drift 16s linear infinite;
+}
+.cloud::before, .cloud::after {
+  content: ""; position: absolute; border-radius: 50%; background: inherit;
+}
+.cloud::before { width: 38px; height: 38px; top: -18px; left: 14px; }
+.cloud::after { width: 28px; height: 28px; top: -12px; right: 12px; }
+.c1 { top: 44px; left: 40%; }
+.c2 { top: 84px; left: 72%; animation-delay: -8s; transform: scale(.7); }
+@keyframes drift { from { margin-left: 0; } to { margin-left: -90px; } }
+.ground {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 38%;
+  background:
+    radial-gradient(ellipse 60px 10px at 18% 30%, rgba(0,0,0,.08), transparent),
+    radial-gradient(ellipse 80px 12px at 78% 55%, rgba(0,0,0,.08), transparent);
+}
+#pet { position: relative; display: block; width: 100%; height: auto; }
+
+.status { font-weight: 700; font-size: 1.1rem; margin: 14px 0 12px; min-height: 1.4em; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.controls button { padding: 9px 16px; }
+
+/* ---------- pet colours ---------- */
+.stage { --fur: #f2994a; --fur-dark: #d97c2b; --cream: #ffe3c2; }
+.stage.pet-dog { --fur: #b07a45; --fur-dark: #8a5a2e; --cream: #f3ddc0; }
+.torso, .skull { fill: var(--fur); }
+.belly, .muzzle { fill: var(--cream); }
+.leg rect, .leg ellipse { fill: var(--fur); }
+.leg-far rect, .leg-far ellipse { fill: var(--fur-dark); }
+.tail path { stroke: var(--fur); }
+.ear { fill: var(--fur-dark); }
+.nose { fill: #5b3a2a; }
+.mouth { fill: none; stroke: #5b3a2a; stroke-width: 3.5; stroke-linecap: round; }
+.tongue { fill: #f28ba8; opacity: 0; }
+.eye-open circle { fill: #33241a; }
+.eye-open .glint { fill: #fff; }
+.eye-happy, .eye-sleep { stroke: #33241a; opacity: 0; }
+.whiskers path { stroke: rgba(90,60,40,.55); stroke-width: 2.5; stroke-linecap: round; fill: none; }
+.cheek { fill: #f6a5a5; opacity: .55; }
+.stripe { fill: none; stroke: var(--fur-dark); stroke-width: 9; stroke-linecap: round; opacity: .65; }
+.spot { fill: var(--fur-dark); opacity: .8; }
+.bowl path { fill: #e2543e; }
+.kibble, .kibble-bit { fill: #8a5a2e; }
+.hand path { fill: #f2c094; stroke: #d99a63; stroke-width: 3; }
+.heart { fill: #ef5b7f; font-size: 30px; opacity: 0; }
+.zzz text { fill: #7a86c9; font-weight: 800; opacity: 0; }
+.z1 { font-size: 20px; } .z2 { font-size: 27px; } .z3 { font-size: 35px; }
+
+/* cat vs dog parts */
+.stage.pet-cat .tail-dog, .stage.pet-cat .ear-dog, .stage.pet-cat .spot { display: none; }
+.stage.pet-dog .tail-cat, .stage.pet-dog .ear-cat,
+.stage.pet-dog .stripe, .stage.pet-dog .whiskers { display: none; }
+
+/* ---------- shared bits, hidden unless their state is on ---------- */
+.hand, .bowl { opacity: 0; transition: opacity .25s; }
+#pet g, #pet .leg, #pet .head, #pet .body, #pet .tail {
+  transform-box: fill-box;
+}
+.leg { transform-origin: 50% 6%; }
+.tail { transform-origin: 92% 88%; }
+.head { transform-origin: 18% 82%; }
+.body { transform-origin: 50% 60%; }
+#pet { transition: none; }
+
+/* ---------- WALKING ---------- */
+.state-walk #pet { animation: walk-bob .42s ease-in-out infinite alternate; }
+.state-walk .leg-back-near, .state-walk .leg-front-far { animation: swing .42s ease-in-out infinite alternate; }
+.state-walk .leg-front-near, .state-walk .leg-back-far { animation: swing .42s ease-in-out infinite alternate-reverse; }
+.state-walk .tail { animation: tail-sway 1.1s ease-in-out infinite alternate; }
+.state-walk .head { animation: head-bob .42s ease-in-out infinite alternate; }
+@keyframes walk-bob { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+@keyframes swing { from { transform: rotate(17deg); } to { transform: rotate(-17deg); } }
+@keyframes tail-sway { from { transform: rotate(-6deg); } to { transform: rotate(9deg); } }
+@keyframes head-bob { from { transform: rotate(-2deg); } to { transform: rotate(3deg); } }
+
+/* ---------- PET (being pet) ---------- */
+.state-pet .hand { opacity: 1; animation: stroke 1.15s ease-in-out infinite; transform-origin: 50% 90%; }
+.state-pet #pet { animation: happy-squash 1.15s ease-in-out infinite; }
+.state-pet .eye-open { opacity: 0; }
+.state-pet .eye-happy { opacity: 1; }
+.state-pet .tail { animation: wag .22s ease-in-out infinite alternate; }
+.state-pet .head { animation: lean-in 1.15s ease-in-out infinite; }
+.state-pet .heart { animation: float-heart 1.7s ease-out infinite; }
+.state-pet .h2 { animation-delay: .55s; }
+.state-pet .h3 { animation-delay: 1.1s; }
+@keyframes stroke {
+  0%, 100% { transform: translate(-26px, 6px) rotate(-7deg); }
+  50% { transform: translate(38px, -4px) rotate(6deg); }
+}
+@keyframes happy-squash {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(.965) translateY(4px); }
+}
+@keyframes wag { from { transform: rotate(-13deg); } to { transform: rotate(15deg); } }
+@keyframes lean-in { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg) translateY(-3px); } }
+@keyframes float-heart {
+  0% { opacity: 0; transform: translateY(14px) scale(.6); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-44px) scale(1.15); }
+}
+
+/* ---------- LAYING ---------- */
+.state-lay #pet { animation: breathe 2.6s ease-in-out infinite; transform-origin: 50% 92%; }
+.state-lay .body { transform: translateY(46px) scaleY(.82); }
+.state-lay .head { transform: translate(-16px, 66px) rotate(9deg); }
+.state-lay .leg { transform: rotate(82deg) translateY(-6px); }
+.state-lay .leg-front-near { transform: rotate(96deg); }
+.state-lay .tail { animation: tail-sway 3.2s ease-in-out infinite alternate; }
+.state-lay .eye-open { opacity: 0; }
+.state-lay .eye-sleep { opacity: 1; }
+.state-lay .zzz text { animation: float-z 2.8s ease-out infinite; }
+.state-lay .z2 { animation-delay: .9s; }
+.state-lay .z3 { animation-delay: 1.8s; }
+@keyframes breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.018); } }
+@keyframes float-z {
+  0% { opacity: 0; transform: translateY(10px); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-26px); }
+}
+
+/* ---------- SITTING ---------- */
+.state-sit .body { transform: rotate(-24deg) translate(-26px, 26px); }
+.state-sit .head { transform: translate(-52px, 6px) rotate(5deg); }
+.state-sit .leg-back-near, .state-sit .leg-back-far { transform: rotate(64deg) translate(-8px, -14px); }
+.state-sit .leg-front-near, .state-sit .leg-front-far { transform: translate(-34px, 4px); }
+.state-sit .tail { animation: tail-sway 1.6s ease-in-out infinite alternate; }
+.state-sit.pet-dog .tongue { opacity: 1; }
+.state-sit .head { animation: sit-look 3.4s ease-in-out infinite; }
+@keyframes sit-look {
+  0%, 100% { transform: translate(-52px, 6px) rotate(5deg); }
+  50% { transform: translate(-52px, 2px) rotate(-4deg); }
+}
+
+/* ---------- STRETCHING ---------- */
+.state-stretch #pet { animation: stretch-cycle 2.8s ease-in-out infinite; transform-origin: 22% 88%; }
+.state-stretch .leg-front-near, .state-stretch .leg-front-far { animation: reach 2.8s ease-in-out infinite; }
+.state-stretch .head { animation: stretch-head 2.8s ease-in-out infinite; }
+.state-stretch .tail { animation: tail-up 2.8s ease-in-out infinite; }
+.state-stretch .eye-open { opacity: 0; }
+.state-stretch .eye-happy { opacity: 1; }
+@keyframes stretch-cycle {
+  0%, 100% { transform: rotate(0); }
+  35%, 65% { transform: rotate(-11deg) translateY(8px); }
+}
+@keyframes reach {
+  0%, 100% { transform: rotate(0); }
+  35%, 65% { transform: rotate(-52deg) translateY(10px); }
+}
+@keyframes stretch-head {
+  0%, 100% { transform: rotate(0); }
+  35%, 65% { transform: rotate(13deg) translate(8px, 16px); }
+}
+@keyframes tail-up {
+  0%, 100% { transform: rotate(0); }
+  35%, 65% { transform: rotate(24deg); }
+}
+
+/* ---------- JUMPING ---------- */
+.state-jump #pet { animation: jump 1.15s cubic-bezier(.36, 0, .64, 1) infinite; transform-origin: 50% 92%; }
+.state-jump .leg { animation: tuck 1.15s ease-in-out infinite; }
+.state-jump .tail { animation: wag .3s ease-in-out infinite alternate; }
+.state-jump .eye-open { opacity: 0; }
+.state-jump .eye-happy { opacity: 1; }
+.state-jump.pet-dog .tongue { opacity: 1; }
+@keyframes jump {
+  0%, 100% { transform: translateY(0) scaleY(.88); }
+  18% { transform: translateY(-8px) scaleY(1.04); }
+  48% { transform: translateY(-96px) rotate(-4deg) scaleY(1); }
+  78% { transform: translateY(-6px) scaleY(1.03); }
+  90% { transform: translateY(0) scaleY(.9); }
+}
+@keyframes tuck {
+  0%, 100% { transform: rotate(0); }
+  48% { transform: rotate(38deg); }
+}
+
+/* ---------- EATING ---------- */
+.state-eat .bowl { opacity: 1; }
+.state-eat .head { animation: munch 1.5s ease-in-out infinite; }
+.state-eat .tail { animation: wag .35s ease-in-out infinite alternate; }
+.state-eat .eye-open { opacity: 0; }
+.state-eat .eye-happy { opacity: 1; }
+.state-eat .kibble-bit { animation: kibble-bob .5s ease-in-out infinite alternate; }
+@keyframes munch {
+  0%, 100% { transform: rotate(24deg) translate(20px, 44px); }
+  18% { transform: rotate(29deg) translate(24px, 52px); }
+  36% { transform: rotate(23deg) translate(20px, 42px); }
+  54% { transform: rotate(29deg) translate(24px, 52px); }
+  72% { transform: rotate(14deg) translate(10px, 24px); }
+}
+@keyframes kibble-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage *, .cloud { animation-duration: 6s !important; }
+}

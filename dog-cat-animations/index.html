@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dog &amp; Cat Animations</title>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<main>
+  <h1>🐾 Dog &amp; Cat Animations</h1>
+  <p class="hint">Pick a pet, press an animation — or just tap the pet to pet it.</p>
+
+  <div class="picker" role="group" aria-label="Choose a pet">
+    <button id="pick-cat" class="pick active" type="button">🐱 Cat</button>
+    <button id="pick-dog" class="pick" type="button">🐶 Dog</button>
+  </div>
+
+  <div id="stage" class="stage state-walk pet-cat" title="Tap to pet">
+    <div class="sun"></div>
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+    <div class="ground"></div>
+
+    <svg id="pet" viewBox="0 0 400 300" role="img" aria-label="Animated pet">
+      <!-- tail -->
+      <g class="tail">
+        <path class="tail-cat" d="M118 168 Q58 150 66 92 Q70 66 92 58" fill="none" stroke-width="17" stroke-linecap="round"/>
+        <path class="tail-dog" d="M122 172 Q78 158 74 118" fill="none" stroke-width="19" stroke-linecap="round"/>
+      </g>
+      <!-- far legs -->
+      <g class="leg leg-far leg-back-far"><rect x="140" y="196" width="21" height="66" rx="10"/><ellipse cx="158" cy="264" rx="17" ry="8"/></g>
+      <g class="leg leg-far leg-front-far"><rect x="252" y="196" width="21" height="66" rx="10"/><ellipse cx="270" cy="264" rx="17" ry="8"/></g>
+      <!-- body -->
+      <g class="body">
+        <ellipse class="torso" cx="205" cy="172" rx="96" ry="56"/>
+        <ellipse class="belly" cx="212" cy="196" rx="66" ry="34"/>
+        <path class="stripe s1" d="M168 122 q6 26 -2 48"/>
+        <path class="stripe s2" d="M202 116 q6 28 -2 52"/>
+        <path class="stripe s3" d="M236 122 q6 26 -2 48"/>
+        <ellipse class="spot" cx="168" cy="158" rx="34" ry="27"/>
+      </g>
+      <!-- near legs -->
+      <g class="leg leg-back-near"><rect x="124" y="200" width="24" height="64" rx="11"/><ellipse cx="144" cy="266" rx="19" ry="9"/></g>
+      <g class="leg leg-front-near"><rect x="268" y="200" width="24" height="64" rx="11"/><ellipse cx="288" cy="266" rx="19" ry="9"/></g>
+      <!-- head -->
+      <g class="head">
+        <path class="ear ear-cat ear-l" d="M282 96 L272 44 L314 70 Z"/>
+        <path class="ear ear-cat ear-r" d="M330 78 L344 30 L362 76 Z"/>
+        <ellipse class="ear ear-dog ear-l" cx="284" cy="104" rx="17" ry="42" transform="rotate(14 284 104)"/>
+        <ellipse class="ear ear-dog ear-r" cx="356" cy="100" rx="16" ry="40" transform="rotate(-12 356 100)"/>
+        <circle class="skull" cx="322" cy="112" r="52"/>
+        <ellipse class="muzzle" cx="352" cy="132" rx="30" ry="22"/>
+        <ellipse class="nose" cx="374" cy="124" rx="9" ry="7"/>
+        <path class="mouth" d="M352 140 q8 8 18 2"/>
+        <path class="tongue" d="M356 146 q4 16 14 14 q8 -2 4 -16 Z"/>
+        <g class="eye eye-open"><circle cx="330" cy="104" r="7"/><circle class="glint" cx="332" cy="101" r="2.4"/></g>
+        <path class="eye eye-happy" d="M318 106 q12 -12 24 0" fill="none" stroke-width="5" stroke-linecap="round"/>
+        <path class="eye eye-sleep" d="M318 104 q12 8 24 0" fill="none" stroke-width="5" stroke-linecap="round"/>
+        <g class="whiskers">
+          <path d="M348 132 L388 124"/><path d="M348 140 L386 142"/><path d="M346 148 L380 158"/>
+        </g>
+        <circle class="cheek" cx="306" cy="132" r="10"/>
+      </g>
+      <!-- food bowl -->
+      <g class="bowl">
+        <path d="M316 252 h76 l-10 26 h-56 Z"/>
+        <ellipse class="kibble" cx="354" cy="252" rx="38" ry="8"/>
+        <circle class="kibble-bit" cx="336" cy="248" r="6"/><circle class="kibble-bit" cx="354" cy="245" r="6"/><circle class="kibble-bit" cx="370" cy="248" r="6"/>
+      </g>
+      <!-- petting hand -->
+      <g class="hand">
+        <path d="M196 62 q-6 -34 14 -38 q10 -2 13 8 l3 -14 q2 -10 12 -8 q9 2 8 13 l6 -8 q7 -7 14 -1 q6 6 1 15 l10 -4 q9 -3 12 6 q3 10 -8 16 q14 22 2 40 q-12 18 -38 16 q-34 -2 -49 -41 Z"/>
+      </g>
+      <g class="hearts">
+        <text class="heart h1" x="250" y="70">♥</text>
+        <text class="heart h2" x="300" y="46">♥</text>
+        <text class="heart h3" x="205" y="40">♥</text>
+      </g>
+      <g class="zzz">
+        <text class="z z1" x="352" y="60">z</text>
+        <text class="z z2" x="372" y="40">z</text>
+        <text class="z z3" x="394" y="18">z</text>
+      </g>
+    </svg>
+  </div>
+
+  <p id="status" class="status">Walking…</p>
+
+  <div class="controls" role="group" aria-label="Animations">
+    <button type="button" data-state="walk">🚶 Walking</button>
+    <button type="button" data-state="pet">🤲 Pet</button>
+    <button type="button" data-state="lay">😴 Laying</button>
+    <button type="button" data-state="sit">🧘 Sitting</button>
+    <button type="button" data-state="stretch">🙆 Stretching</button>
+    <button type="button" data-state="jump">🦘 Jumping</button>
+    <button type="button" data-state="eat">🍽️ Eating</button>
+  </div>
+</main>
+<script src="main.js?v=1"></script>
+</body>
+</html>
