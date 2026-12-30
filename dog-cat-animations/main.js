@@ -1,179 +1,323 @@
 "use strict";
 
-/* 16x16 pixel-art sprites. One map per pose, shared by cat and dog:
+/* 32x32 pixel-art sprites. One map per pose, shared by cat and dog:
    K outline · F fur · D dark fur · C cream · E eye · e happy/sleepy eye
    P nose/tongue · T upper tail (cat only) · A pointed ear (cat only)
    B floppy ear (dog only) · S stripes (cat) / spots (dog) · . transparent */
 const SPRITES = {
   walkA: [
-    ".T........A..A..",
-    ".TF.......AFAAFA",
-    ".TF......KFFFFFK",
-    ".TF.....BKFEFFFK",
-    "..TF....BKFFFFPK",
-    "...TF...BKFFFCCK",
-    "...KFKKKKFFFFKK.",
-    "..KFFFFFFFFFFFFK",
-    "..KFSSFFSSFFSFFK",
-    "..KFFFFCCCCFFFFK",
-    "...KKKKKKKKKKKK.",
-    "...KF.KD..KF.KD.",
-    "...KF.KD..KF.KD.",
-    "..KFF.KDD.KFF.KD",
-    "................",
-    "................",
+    "................................",
+    "........................AA......",
+    ".......................AAAA.....",
+    "......................AAA.AA....",
+    "...TTT...............AAA..AAA...",
+    "...TTT..............AAAAK.AAAA..",
+    "...TTT.............B.KFFFKFK....",
+    "..TTTT............BBBFFFFFFFK...",
+    "..TTTT............BBBFFFFFFWFK..",
+    "..TTT.............BBBFFFFFEEFK..",
+    "..TTT.............BBBFFFFFFFCFK.",
+    "..TTT............BBBBBFFFFCCCCPP",
+    "..TTTT.........K..BBBFFFFCCCCCCK",
+    "..TTTT...SSKKSSFKSBBBFFFFFCCCKK.",
+    "...KFK.KKSSFFSSFFSBBBFFFFKKKK...",
+    "...KFFKFFSSFFSSFFSBBBFFFK.......",
+    "...KFFFFFSSFFSSFFSSBFFFFK.......",
+    "....KFFFFFFFFFFFFFFFFFFFFK......",
+    ".....KFFFFFFFFFFCFFFFFFFK.......",
+    "......KFFFFCCCCCCCCCCCFFK.......",
+    ".......KFFCCCCCCCCCCCCKK........",
+    ".......KFFKCCCKCCKKCCK.KKK......",
+    ".......KFK.KDK.KK..KFK.KDK......",
+    ".......KFK.KDK.....KFK.KDK......",
+    ".......KFK.KDK.....KFK.KDK......",
+    ".......KFK.KDK.....KFK.KDK......",
+    ".......KFK.KDK.....KFK.KDK......",
+    ".......KFK.KDK.....KFK.KDK......",
+    ".......KFK.KDK.....KFK.KDK......",
+    ".......KFFKDDDKK...KFFKDDDKK....",
+    ".......KKKKKKKKK...KKKKKKKKK....",
+    "................................",
   ],
   walkB: [
-    ".T........A..A..",
-    ".TF.......AFAAFA",
-    ".TF......KFFFFFK",
-    ".TF.....BKFEFFFK",
-    "..TF....BKFFFFPK",
-    "...TF...BKFFFCCK",
-    "...KFKKKKFFFFKK.",
-    "..KFFFFFFFFFFFFK",
-    "..KFSSFFSSFFSFFK",
-    "..KFFFFCCCCFFFFK",
-    "...KKKKKKKKKKKK.",
-    "....KF.KD.KF.KD.",
-    "....KF.KD.KF.KD.",
-    "....KFFKDDKFF.KD",
-    "................",
-    "................",
+    "................................",
+    "........................AA......",
+    ".......................AAAA.....",
+    "......................AAA.AA....",
+    "...TTT...............AAA..AAA...",
+    "...TTT..............AAAAK.AAAA..",
+    "...TTT.............B.KFFFKFK....",
+    "..TTTT............BBBFFFFFFFK...",
+    "..TTTT............BBBFFFFFFWFK..",
+    "..TTT.............BBBFFFFFEEFK..",
+    "..TTT.............BBBFFFFFFFCFK.",
+    "..TTT............BBBBBFFFFCCCCPP",
+    "..TTTT.........K..BBBFFFFCCCCCCK",
+    "..TTTT...SSKKSSFKSBBBFFFFFCCCKK.",
+    "...KFK.KKSSFFSSFFSBBBFFFFKKKK...",
+    "...KFFKFFSSFFSSFFSBBBFFFK.......",
+    "...KFFFFFSSFFSSFFSSBFFFFK.......",
+    "....KFFFFFFFFFFFFFFFFFFFFK......",
+    ".....KFFFFFFFFFFCFFFFFFFK.......",
+    "......KFFFFCCCCCCCCCCCFFK.......",
+    ".......KKFCCCCCCCCCCCCCK........",
+    ".........KFCKCCCCCCCKCDK........",
+    ".........KFK.KDFKFFK.KDK........",
+    ".........KFK.KDK.KFK.KDK........",
+    ".........KFK.KDK.KFK.KDK........",
+    ".........KFK.KDK.KFK.KDK........",
+    ".........KFK.KDK.KFK.KDK........",
+    ".........KFK.KDK.KFK.KDK........",
+    ".........KFK.KDK.KFK.KDK........",
+    ".........KFFKDDDKFFFKDDDKK......",
+    ".........KKKKKKKKKKKKKKKKK......",
+    "................................",
   ],
   stand: [
-    ".T........A..A..",
-    ".TF.......AFAAFA",
-    ".TF......KFFFFFK",
-    ".TF.....BKFeFFFK",
-    "..TF....BKFFFFPK",
-    "...TF...BKFFFCCK",
-    "...KFKKKKFFFFKK.",
-    "..KFFFFFFFFFFFFK",
-    "..KFSSFFSSFFSFFK",
-    "..KFFFFCCCCFFFFK",
-    "...KKKKKKKKKKKK.",
-    "...KF..KD.KF.KD.",
-    "...KF..KD.KF.KD.",
-    "..KFF..KDDKFF.KD",
-    "................",
-    "................",
-  ],
-  lay: [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "...........A..A.",
-    "..........AFAAFA",
-    ".KKKKKKKKKKFFFFK",
-    "KFFFFFFFFFFFFFEK",
-    "KFSSFFSSFFFFFCCK",
-    "KFFFCCCCCCCCKKKK",
-    ".KKKKKKKKKKKK...",
-    "..CC...CC..CC...",
-    "................",
-    "................",
-  ],
-  sit: [
-    "........A...A...",
-    ".......AFA.AFA..",
-    "......BFFFFFFK..",
-    "......BFFFEFFPK.",
-    "......BFFFFFFFFK",
-    ".......KFFFFCCK.",
-    "......KFFFFFFK..",
-    ".....KFFSSFFFK..",
-    ".....KFFFFFFFK..",
-    "....KFFFFCCFFK..",
-    "....KFFFCCKFK...",
-    "...KFFFFKFKFK...",
-    "..KFFFFFKFKFK...",
-    "..KFFFFFKKKKK...",
-    ".KKKKKKK.CC.CC..",
-    "................",
-  ],
-  stretch: [
-    ".T..............",
-    ".TF.............",
-    ".TF.............",
-    "..TFK...........",
-    "...KFFFFK.......",
-    "...KFSSFFK......",
-    "...KFFFFFFK.....",
-    "...KFFFFFFFFK.A.",
-    "....KFFFFFFFFFAF",
-    "....KF.KFFFFFeFK",
-    "...KF..KFFFFFCPK",
-    "...KF...KKKKKK..",
-    "...KF...........",
-    "..KFF..KKKKKKKKK",
-    "..KFF.KFFFFCCCCC",
-    "................",
+    "................................",
+    "........................AA......",
+    ".......................AAAA.....",
+    "......................AAA.AA....",
+    "...TTT...............AAA..AAA...",
+    "...TTT..............AAAAK.AAAA..",
+    "...TTT.............B.KFFFKFK....",
+    "..TTTT............BBBFFFFFFFK...",
+    "..TTTT............BBBFFFFFFFFK..",
+    "..TTT.............BBBFFFFFeeFK..",
+    "..TTT.............BBBFFFFFFFCFK.",
+    "..TTT............BBBBBFFFFCCCCPP",
+    "..TTTT.........K..BBBFFFFCCCCCCK",
+    "..TTTT...SSKKSSFKSBBBFFFFFCCCKK.",
+    "...KFK.KKSSFFSSFFSBBBFFFFKKKK...",
+    "...KFFKFFSSFFSSFFSBBBFFFK.......",
+    "...KFFFFFSSFFSSFFSSBFFFFK.......",
+    "....KFFFFFFFFFFFFFFFFFFFFK......",
+    ".....KFFFFFFFFFFCFFFFFFFK.......",
+    "......KFFFFCCCCCCCCCCCFFK.......",
+    ".......KFFCCCCCCCCCCCCCK........",
+    ".......KFFKCCCKCCKKCCCFFK.......",
+    ".......KFK.KDK.KK..KDDFFK.......",
+    ".......KFK.KDK.....KDDFFK.......",
+    ".......KFK.KDK.....KDDFFK.......",
+    ".......KFK.KDK.....KDDFFK.......",
+    ".......KFK.KDK.....KDDFFK.......",
+    ".......KFK.KDK.....KDDFFK.......",
+    ".......KFK.KDK.....KDDFFK.......",
+    ".......KFFKDDDKK...KDDFFFKK.....",
+    ".......KKKKKKKKK...KKKKKKKK.....",
+    "................................",
   ],
   jump: [
-    ".T........A..A..",
-    ".TF.......AFAAFA",
-    ".TF......KFFFFFK",
-    ".TF.....BKFeFFFK",
-    "..TF....BKFFFFPK",
-    "...TF...BKFFFCCK",
-    "...KFKKKKFFFFKK.",
-    "..KFFFFFFFFFFFFK",
-    "..KFSSFFSSFFSFFK",
-    "..KFFFFCCCCFFFFK",
-    "...KKKKKKKKKKKK.",
-    "...KFF.KFF.KFFK.",
-    "....KK..KK..KK..",
-    "................",
-    "................",
-    "................",
+    "................................",
+    "........................AA......",
+    ".......................AAAA.....",
+    "......................AAA.AA....",
+    "...TTT...............AAA..AAA...",
+    "...TTT..............AAAAK.AAAA..",
+    "...TTT.............B.KFFFKFK....",
+    "..TTTT............BBBFFFFFFFK...",
+    "..TTTT............BBBFFFFFFFFK..",
+    "..TTT.............BBBFFFFFeeFK..",
+    "..TTT.............BBBFFFFFFFCFK.",
+    "..TTT............BBBBBFFFFCCCCPP",
+    "..TTTT.........K..BBBFFFFCCCCCCK",
+    "..TTTT...SSKKSSFKSBBBFFFFFCCCKK.",
+    "...KFK.KKSSFFSSFFSBBBFFFFKKKK...",
+    "...KFFKFFSSFFSSFFSBBBFFFK.......",
+    "...KFFFFFSSFFSSFFSSBFFFFK.......",
+    "....KFFFFFFFFFFFFFFFFFFFFK......",
+    ".....KFFFFFFFFFFCFFFFFFFK.......",
+    "......KFFFFCCCCCCCCCCCFFK.......",
+    ".......KFFCCCCCCCCCCCCCK........",
+    "........KFFKCCCCCKCCCKDDK.......",
+    "........KFK.KDDKK.KFK.KDK.......",
+    "........KFK.KDK...KFK.KDK.......",
+    "........FFFFFFFFF.FFFFFFFFF.....",
+    "........FFFFFFFFF.FFFFFFFFF.....",
+    "........K.K.K.K...K.K.K.K.......",
+    "........K.K.K.K...K.K.K.K.......",
+    "........K.K.K.K...K.K.K.K.......",
+    "........K..K...KK.K..K...KK.....",
+    "........KKKKKKKKK.KKKKKKKKK.....",
+    "................................",
+  ],
+  lay: [
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    ".........................AA.....",
+    "........................AAAA....",
+    ".......................AA.AAA...",
+    "......................A.A..AAA..",
+    ".....................BAAAK.AAAA.",
+    "....................BBBFFFKFK...",
+    "..............K.....BBBFFFFFFK..",
+    ".......SSKKSSKFSSKKKBBBFFFFeeK..",
+    "..TTTKKSSFFSSFFSSFFFBBBFFFFFCFK.",
+    "..TTFFFSSFFSSFFSSFFBBBBBFFCCCCPP",
+    "..TFFFFSSFFSSFFSSFFFBBBFFCCCCCCK",
+    "..KFFFFFFFFFFFFFFFFFBBBFFFKKCKK.",
+    "..TFFFFFFFFFFFFCFFFFBBBFFK..K...",
+    "..TTFFFFFCCCCCCCCCCCBBBFK.......",
+    "..TTTFFCCCCCCCCCCCCCCBKK........",
+    "...TTFFFFCCCKKCCKKKKKK..........",
+    ".....KFFFFFK..KK................",
+    "......KCCCK.....KKKKK...........",
+    "......KKKKK.....KKKKK...........",
+    "................................",
+  ],
+  sit: [
+    "...................AA.AAA.......",
+    "..................A.A..AAA......",
+    ".................AAAAK.AAAA.....",
+    "................B.KFFFKFK.......",
+    "...............BBBFFFFFFFK......",
+    "...............BBBFFFFFFWFK.....",
+    "...............BBBFFFFFEEFK.....",
+    "...............BBBFFFFFFFCFK....",
+    "..............BBBBBFFFFCCCCPP...",
+    "...............BBBFFFFCCCCCCK...",
+    "..............KBBBFFFFFCCCKK....",
+    ".............KFBBBFFFFFKKK......",
+    "............KFFBBBFFFFK.........",
+    "...........SSFSSBFFFFFK.........",
+    "...........SSFSSFFFFFFK.........",
+    "...........SSFSSCFFFFFK.........",
+    "...........SSFSSCCCCCK..........",
+    ".........KKSSFSSCCCCCCK.........",
+    "........KFFFFFFCCCCCCK..........",
+    ".......KFFFFFFFCCCCCCK..........",
+    "......KFFFFFFFCCCCCCCCK.........",
+    "......KFFFFFFFFCCCCCCK..........",
+    "......KFFFFFFFFCCCFFFCKKK.......",
+    ".....KFFFFFFFFFCCCFFFKDDK.......",
+    "......KFFFFFFFFFCCFFK.KDK.......",
+    "......KFFFFFFFFFCCFFK.KDK.......",
+    "......KFFFFFFFFFFFFFK.KDK.......",
+    ".......KFFFFFFFFFFFFK.KDK.......",
+    "....TTTTFFFFFFFFFFFFK.KDK.......",
+    "....TTTTTFFFFFFFFFFFFKDDDKK.....",
+    "....TTTTTTTTTFFFFFFFFFKKKKK.....",
+    "......TTTTTTTTKKKKKKKK..........",
+  ],
+  stretch: [
+    "................................",
+    "................................",
+    "...TTT..........................",
+    "...TTT..........................",
+    "...TTT..........................",
+    "..TTTT..........................",
+    "..TTTT..........................",
+    "..TTT.....K.....................",
+    "..TTT..KKKFKKK..................",
+    "..TTTKKFSSFFSSKK.........AA.....",
+    "..TTFFFFSSFFSSFFK.......AAAA....",
+    "...TFFFFSSFFSSFFK......AA.AAA...",
+    "....KFFFSSFFSSFFFK....AAA..AAA..",
+    "...KFFFFSSFFSSFFFFKKKBAAAK.AAAA.",
+    "....KFFFFFFFFFFFFFFFBBBFFFKFK...",
+    "....KFFFFFFFFFFFFFFFBBBFFFFFFK..",
+    "....KFFFFFFFFFFFFFFFBBBFFFFeeK..",
+    ".....KFFFFFFFFFFFFFFBBBFFFFFCFK.",
+    "......KFFKDDDFFFFFCBBBBBFFCCCCPP",
+    "......KFK.KDDCCCCCCCBBBFFCCCCCCK",
+    "......KFK.KDDCCCCCCCBBBFKFKKCKK.",
+    "......KFK.KDDKKKKCFFBBBK.K..K...",
+    "......KFK.KDK....KFFBBB.........",
+    "......KFK.KDK.....KFFBK.........",
+    "......KFK.KDK......KFFFK........",
+    "......KFK.KDK.......KFFFK.......",
+    "......KFK.KDK........KFFFK......",
+    "......KFK.KDK......KKFFFFFKKKK..",
+    "......KFK.KDK......KFFFFFFFFFK..",
+    "......KFFKDDDKK....KCCCCFFFCCCK.",
+    "......KKKKKKKKK....KKKKKKKKKKKK.",
+    "................................",
   ],
   eatA: [
-    "................",
-    ".T..............",
-    ".TF.............",
-    ".TF.............",
-    "..TF............",
-    "...TF...........",
-    "...KFKKKKKKK....",
-    "..KFFFFFFFFFK...",
-    "..KFSSFFSSFFK.A.",
-    "..KFFFFFFFFFKFFK",
-    "...KFFFCCCCKFeFK",
-    "....KKKKKKKKKFPK",
-    "...KF.KF..KF.K..",
-    "...KF.KF..KF....",
-    "..KFF.KF..KFF...",
-    "................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "...TTT..........................",
+    "...TTT..........................",
+    "...TTT..........................",
+    "..TTTT..........................",
+    "..TTTT..........................",
+    "..TTT...........................",
+    "..TTT...........................",
+    "..TTT....................AA.....",
+    "..TTTT.........K........AAAA....",
+    "..TTTT...SSKKSSFKSSKKK.AA.AAA...",
+    "...KFK.KKSSFFSSFFSSFFFAAAK.AAA..",
+    "...KFFKFFSSFFSSFFSSFFBAAAK.AAAA.",
+    "...KFFFFFSSFFSSFFSSFBBBFFFKFK...",
+    "....KFFFFFFFFFFFFFFFBBBFFFFFFK..",
+    ".....KFFFFFFFFFFCFFFBBBFFFFeeK..",
+    "......KFFFFCCCCCCCCCBBBFFFFFCFK.",
+    ".......KFFCCCCCCCCCBBBBBFFCCCCPP",
+    ".......KFFKCCCKCCKCCBBBFFCCCCCCK",
+    ".......KFK.KDK.KK.KFBBBKKFKKCKK.",
+    ".......KFK.KDK....KFBBB..K..K...",
+    ".......KFK.KDK....KFBBB.........",
+    ".......KFK.KDK....KFFB..........",
+    ".......KFK.KDK....KFK...........",
+    ".......KFK.KDK....KFK...........",
+    ".......KFK.KDK....KFK...........",
+    ".......KFFKDDDKK..KFFKK.........",
+    ".......KKKKKKKKK..KKKKK.........",
+    "................................",
   ],
   eatB: [
-    "................",
-    ".T..............",
-    ".TF.............",
-    ".TF.............",
-    "..TF............",
-    "...TF...........",
-    "...KFKKKKKKK....",
-    "..KFFFFFFFFFK...",
-    "..KFSSFFSSFFK...",
-    "..KFFFFFFFFFK.A.",
-    "...KFFFCCCCKFFFK",
-    "....KKKKKKKKKFeK",
-    "...KF.KF..KF.KPK",
-    "...KF.KF..KF....",
-    "..KFF.KF..KFF...",
-    "................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    "...TTT..........................",
+    "...TTT..........................",
+    "...TTT..........................",
+    "..TTTT..........................",
+    "..TTTT..........................",
+    "..TTT...........................",
+    "..TTT...........................",
+    "..TTT...........................",
+    "..TTTT.........K................",
+    "..TTTT...SSKKSSFKSSKKK...AA.....",
+    "...KFK.KKSSFFSSFFSSFFFKKAAAA....",
+    "...KFFKFFSSFFSSFFSSFFFFAAFAAA...",
+    "...KFFFFFSSFFSSFFSSFFFAAAK.AAA..",
+    "....KFFFFFFFFFFFFFFFFBAAAK.AAAA.",
+    ".....KFFFFFFFFFFCFFFBBBFFFKFK...",
+    "......KFFFFCCCCCCCCCBBBFFFFFFK..",
+    ".......KFFCCCCCCCCCCBBBFFFFeeK..",
+    ".......KFFKCCCKCCKCCBBBFFFFFCFK.",
+    ".......KFK.KDK.KK.KBBBBBFFCCCCPP",
+    ".......KFK.KDK....KFBBBFFCCCCCCK",
+    ".......KFK.KDK....KFBBBKKFKKCKK.",
+    ".......KFK.KDK....KFBBB..K..K...",
+    ".......KFK.KDK....KFBBB.........",
+    ".......KFK.KDK....KFFB..........",
+    ".......KFK.KDK....KFK...........",
+    ".......KFFKDDDKK..KFFKK.........",
+    ".......KKKKKKKKK..KKKKK.........",
+    "................................",
   ],
 };
 
 const PALETTES = {
   cat: { K:"#5b3a1e", F:"#f2994a", D:"#d97c2b", C:"#ffe3c2", E:"#33241a", e:"#33241a",
-         P:"#e56b8c", T:"#f2994a", A:"#d97c2b", B:null,    S:"#d97c2b" },
+         P:"#e56b8c", T:"#f2994a", A:"#d97c2b", B:"#f2994a", S:"#d97c2b", W:"#ffffff" },
   dog: { K:"#4a2f18", F:"#b07a45", D:"#8a5a2e", C:"#f3ddc0", E:"#33241a", e:"#33241a",
-         P:"#5b3a2a", T:null,      A:null,      B:"#8a5a2e", S:"#8a5a2e" },
+         P:"#5b3a2a", T:null,      A:"#b07a45", B:"#8a5a2e", S:"#8a5a2e", W:"#ffffff" },
 };
 
 /* small overlay sprites */
@@ -240,83 +384,83 @@ if (typeof document !== "undefined") {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   }
-  function drawMap(map, ox, oy, palette) {
+  function drawMap(map, ox, oy, palette, scale = 1) {
     for (let y = 0; y < map.length; y++)
       for (let x = 0; x < map[y].length; x++) {
         const c = map[y][x];
-        if (c !== ".") px(ox + x, oy + y, palette[c]);
+        if (c !== "." && palette[c]) rect(ox + x * scale, oy + y * scale, scale, scale, palette[c]);
       }
   }
 
   function drawScene(t) {
     // sky bands, sun, drifting pixel clouds
-    rect(0, 0, 32, 6, "#8fd3f4");
-    rect(0, 6, 32, 6, "#bfe6f7");
-    rect(0, 12, 32, 4, "#dff3fb");
-    rect(2, 1, 4, 4, "#ffd93b");
-    rect(3, 0, 2, 6, "#ffd93b");
-    rect(1, 2, 6, 2, "#ffd93b");
-    const drift = Math.floor(t / 900) % 40;
-    for (const [cx, cy] of [[10, 2], [24, 5]]) {
-      const x = ((cx - drift) % 40 + 40) % 40 - 6;
-      rect(x, cy, 6, 2, "#ffffff");
-      rect(x + 1, cy - 1, 3, 1, "#ffffff");
+    rect(0, 0, 64, 12, "#8fd3f4");
+    rect(0, 12, 64, 12, "#bfe6f7");
+    rect(0, 24, 64, 8, "#dff3fb");
+    rect(4, 2, 8, 8, "#ffd93b");
+    rect(6, 0, 4, 12, "#ffd93b");
+    rect(2, 4, 12, 4, "#ffd93b");
+    const drift = Math.floor(t / 900) % 80;
+    for (const [cx, cy] of [[22, 4], [50, 10]]) {
+      const x = ((cx - drift) % 80 + 80) % 80 - 12;
+      rect(x, cy, 12, 4, "#ffffff");
+      rect(x + 2, cy - 2, 6, 2, "#ffffff");
     }
     // grass
-    rect(0, 16, 32, 2, "#8fd07a");
-    rect(0, 18, 32, 6, "#a8dd9a");
-    for (let i = 0; i < 32; i += 3) px(i + (i % 2), 19 + (i % 4), "#7cbf63");
-    px(3, 21, "#ef5b7f"); px(28, 22, "#f6a93b"); px(6, 23, "#ffffff"); px(25, 20, "#ef5b7f");
+    rect(0, 32, 64, 4, "#8fd07a");
+    rect(0, 36, 64, 12, "#a8dd9a");
+    for (let i = 0; i < 64; i += 3) px(i + (i % 2), 38 + (i % 8), "#7cbf63");
+    px(6, 42, "#ef5b7f"); px(56, 44, "#f6a93b"); px(12, 46, "#ffffff"); px(50, 40, "#ef5b7f");
   }
 
   function draw(t) {
     drawScene(t);
     const palette = PALETTES[pet];
     const frame = Math.floor(t / 280) % 2;
-    let map = SPRITES.walkA, ox = 8, oy = 7;
+    let map = SPRITES.walkA, ox = 16, oy = 14;
 
     if (state === "walk") {
       map = frame ? SPRITES.walkB : SPRITES.walkA;
-      oy = 7 - (frame ? 0 : 1);
+      oy = 14 - (frame ? 0 : 1);
     } else if (state === "pet") {
       map = SPRITES.stand;
-      oy = 7 + (Math.floor(t / 300) % 2);
+      oy = 14 + (Math.floor(t / 300) % 2);
     } else if (state === "lay") {
       map = SPRITES.lay;
-      oy = 7 + (Math.floor(t / 1300) % 2); // slow breathing
+      oy = 14 + (Math.floor(t / 1300) % 2); // slow breathing
     } else if (state === "sit") {
       map = SPRITES.sit;
-      oy = 7;
+      oy = 14;
     } else if (state === "stretch") {
       const phase = (t % 2800) / 2800;
       map = phase > 0.18 && phase < 0.82 ? SPRITES.stretch : SPRITES.stand;
-      oy = 7;
+      oy = 14;
     } else if (state === "jump") {
       map = SPRITES.jump;
       const phase = (t % 1150) / 1150;
-      oy = 7 - Math.round(Math.sin(phase * Math.PI) * 6);
+      oy = 14 - Math.round(Math.sin(phase * Math.PI) * 10);
     } else if (state === "eat") {
       map = Math.floor(t / 420) % 2 ? SPRITES.eatB : SPRITES.eatA;
-      oy = 7;
+      oy = 14;
     }
     drawMap(map, ox, oy, palette);
 
     if (state === "pet") {
-      const hx = ox + 5 + Math.round(Math.sin(t / 260) * 3);
-      drawMap(HAND, hx, oy - 4, { H: "#f2c094" });
+      const hx = ox + 8 + Math.round(Math.sin(t / 260) * 5);
+      drawMap(HAND, hx, oy - 8, { H: "#f2c094" }, 2);
       for (let i = 0; i < 3; i++) {
         const rise = ((t / 90 + i * 9) % 27);
-        if (rise < 12) drawMap(HEART, ox + 11 - i * 5, oy - 2 - Math.floor(rise), { X: "#ef5b7f" });
+        if (rise < 12) drawMap(HEART, ox + 22 - i * 9, oy - 4 - Math.floor(rise), { X: "#ef5b7f" }, 2);
       }
     }
     if (state === "lay") {
       for (let i = 0; i < 3; i++) {
         const rise = ((t / 160 + i * 8) % 24);
-        if (rise < 10) drawMap(ZED, ox + 14 + i * 2, oy + 5 - Math.floor(rise), { Z: "#7a86c9" });
+        if (rise < 10) drawMap(ZED, ox + 27 + i * 3, oy + 10 - Math.floor(rise), { Z: "#7a86c9" }, 2);
       }
     }
     if (state === "eat") {
-      drawMap(BOWL, ox + 11, oy + 12, { B: "#8a5a2e", R: "#e2543e" });
+      drawMap(BOWL, ox + 21, oy + 23, { B: "#8a5a2e", R: "#e2543e" }, 2);
     }
     requestAnimationFrame(draw);
   }
