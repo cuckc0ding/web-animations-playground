@@ -546,6 +546,18 @@ if (typeof document !== "undefined") {
     try { stage.setPointerCapture(e.pointerId); } catch (_) {}
   });
   stage.addEventListener("pointercancel", () => { swipeStart = null; });
+  stage.addEventListener("pointermove", (e) => {
+    if (!swipeStart || frisbee) return;
+    const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+    if (dy < -24) {
+      swipeStart = null;
+      frisbeeArmed = false;
+      const dir = dx < -20 ? -1 : dx > 20 ? 1 : petDir;
+      frisbee = { x: petX + 16, y: 26, vx: dir * (0.02 + Math.min(0.02, Math.abs(dy) * 0.00006)),
+                  vy: -0.055, phase: "fly" };
+      renderUI();
+    }
+  });
   stage.addEventListener("pointerup", (e) => {
     if (!swipeStart) return;
     const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
