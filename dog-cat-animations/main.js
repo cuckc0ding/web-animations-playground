@@ -585,14 +585,6 @@ if (typeof document !== "undefined") {
     try { stage.setPointerCapture(e.pointerId); } catch (_) {}
   });
   stage.addEventListener("pointercancel", () => { swipeStart = null; });
-  stage.addEventListener("pointermove", (e) => {
-    if (!swipeStart || frisbee) return;
-    const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
-    if (dy < -24) {
-      swipeStart = null;
-      throwFrisbee(dx, dy);
-    }
-  });
   stage.addEventListener("pointerup", (e) => {
     if (!swipeStart) return;
     const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
