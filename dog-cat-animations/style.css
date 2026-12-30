@@ -21,7 +21,7 @@ h1 { margin: 8px 0 4px; font-size: 1.7rem; }
 .stage {
   border: 4px solid #4a3826; border-radius: 6px; overflow: hidden; cursor: pointer;
   box-shadow: 6px 6px 0 rgba(74, 56, 38, .35);
-  -webkit-tap-highlight-color: transparent; user-select: none;
+  -webkit-tap-highlight-color: transparent; user-select: none; touch-action: none;
   background: #bfe6f7;
 }
 #game {

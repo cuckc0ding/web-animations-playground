@@ -541,12 +541,16 @@ if (typeof document !== "undefined") {
   // Interacting with the pet pets it. In automatic mode petting is not part
   // of the cycle: it only happens on interaction while sitting or laying.
   frisbeeBtn.addEventListener("click", () => { frisbeeArmed = !frisbeeArmed; renderUI(); });
-  stage.addEventListener("pointerdown", (e) => { swipeStart = { x: e.clientX, y: e.clientY }; });
+  stage.addEventListener("pointerdown", (e) => {
+    swipeStart = { x: e.clientX, y: e.clientY };
+    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  stage.addEventListener("pointercancel", () => { swipeStart = null; });
   stage.addEventListener("pointerup", (e) => {
     if (!swipeStart) return;
     const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
     swipeStart = null;
-    if (frisbeeArmed && dy < -30) { // swipe up: throw!
+    if (dy < -24 && !frisbee) { // swipe up: throw! (button optional)
       frisbeeArmed = false;
       const dir = dx < -20 ? -1 : dx > 20 ? 1 : petDir;
       frisbee = { x: petX + 16, y: 26, vx: dir * (0.02 + Math.min(0.02, Math.abs(dy) * 0.00006)),
