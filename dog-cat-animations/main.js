@@ -348,6 +348,7 @@ if (typeof document !== "undefined") {
   const pickDog = document.getElementById("pick-dog");
   const buttons = [...document.querySelectorAll(".controls button[data-state]")];
   const autoBtn = document.getElementById("auto-btn");
+  const frisbeeBtn = document.getElementById("frisbee-btn");
 
   const LABELS = {
     walk:    { cat: "Walking…",               dog: "Walking…" },
@@ -367,6 +368,9 @@ if (typeof document !== "undefined") {
   let petDir = 1;             // 1 = facing right, -1 = facing left
   let lane = 0;               // small vertical offset, changes when turning around
   let lastT = 0;
+  let frisbeeArmed = false;   // next swipe up throws the frisbee
+  let frisbee = null;         // {x,y,vx,vy,phase:"fly"|"caught"|"return"}
+  let swipeStart = null;
   const AUTO_STATES = ["walk", "lay", "sit", "stretch", "jump", "eat"]; // never "pet"
   const params = new URLSearchParams(location.search);
   if (params.get("pet") === "dog") pet = "dog";
@@ -374,8 +378,11 @@ if (typeof document !== "undefined") {
   if (params.get("auto") === "1") auto = true;
 
   function renderUI() {
-    status.textContent = (auto ? "Automatic · " : "") + LABELS[state][pet];
+    status.textContent = frisbeeArmed ? "Swipe up to throw the frisbee! 🥏"
+      : frisbee ? (frisbee.phase === "return" ? "Bringing it back! 🥏" : "Fetch! 🥏")
+      : (auto ? "Automatic · " : "") + LABELS[state][pet];
     autoBtn.classList.toggle("active", auto);
+    frisbeeBtn.classList.toggle("active", frisbeeArmed);
     pickCat.classList.toggle("active", pet === "cat");
     pickDog.classList.toggle("active", pet === "dog");
     for (const b of buttons) b.classList.toggle("active", b.dataset.state === state);
@@ -438,8 +445,8 @@ if (typeof document !== "undefined") {
   function draw(t) {
     const dt = Math.min(100, t - lastT || 16);
     lastT = t;
-    if (auto && t >= autoUntil) autoSwitch(t);
-    if (state === "walk") {
+    if (auto && !frisbee && !frisbeeArmed && t >= autoUntil) autoSwitch(t);
+    if (state === "walk" && !frisbee) {
       petX += petDir * dt * 0.007;               // stroll across the field
       if (petX > 30) { petX = 30; petDir = -1; lane = Math.floor(Math.random() * 5) - 2; }
       if (petX < 2)  { petX = 2;  petDir = 1;  lane = Math.floor(Math.random() * 5) - 2; }
@@ -448,34 +455,35 @@ if (typeof document !== "undefined") {
     const palette = PALETTES[pet];
     const frame = Math.floor(t / 280) % 2;
     let map = SPRITES.walkA, ox = Math.round(petX), oy = 14 + lane;
+    const effState = frisbee ? "walk" : state;
 
-    if (state === "walk") {
+    if (effState === "walk") {
       map = frame ? SPRITES.walkB : SPRITES.walkA;
       oy = 14 + lane - (frame ? 0 : 1);
-    } else if (state === "pet") {
+    } else if (effState === "pet") {
       map = SPRITES.stand;
       oy = 14 + lane + (Math.floor(t / 300) % 2);
-    } else if (state === "lay") {
+    } else if (effState === "lay") {
       map = SPRITES.lay;
       oy = 14 + lane + (Math.floor(t / 1300) % 2); // slow breathing
-    } else if (state === "sit") {
+    } else if (effState === "sit") {
       map = SPRITES.sit;
       oy = 14 + lane;
-    } else if (state === "stretch") {
+    } else if (effState === "stretch") {
       const phase = (t % 2800) / 2800;
       map = phase > 0.18 && phase < 0.82 ? SPRITES.stretch : SPRITES.stand;
       oy = 14 + lane;
-    } else if (state === "jump") {
+    } else if (effState === "jump") {
       map = SPRITES.jump;
       const phase = (t % 1150) / 1150;
       oy = 14 + lane - Math.round(Math.sin(phase * Math.PI) * 10);
-    } else if (state === "eat") {
+    } else if (effState === "eat") {
       map = Math.floor(t / 420) % 2 ? SPRITES.eatB : SPRITES.eatA;
       oy = 14 + lane;
     }
     drawMap(map, ox, oy, palette, 1, petDir < 0);
 
-    if (state === "pet") {
+    if (effState === "pet") {
       const hx = ox + 8 + Math.round(Math.sin(t / 260) * 5);
       drawMap(HAND, hx, oy - 8, { H: "#f2c094" }, 2);
       for (let i = 0; i < 3; i++) {
@@ -483,14 +491,40 @@ if (typeof document !== "undefined") {
         if (rise < 12) drawMap(HEART, ox + 22 - i * 9, oy - 4 - Math.floor(rise), { X: "#ef5b7f" }, 2);
       }
     }
-    if (state === "lay") {
+    if (effState === "lay") {
       for (let i = 0; i < 3; i++) {
         const rise = ((t / 160 + i * 8) % 24);
         if (rise < 10) drawMap(ZED, ox + 27 + i * 3, oy + 10 - Math.floor(rise), { Z: "#7a86c9" }, 2);
       }
     }
-    if (state === "eat") {
+    if (effState === "eat") {
       drawMap(BOWL, petDir > 0 ? ox + 21 : ox - 5, oy + 23, { B: "#8a5a2e", R: "#e2543e" }, 2);
+    }
+    if (frisbee) {
+      const f = frisbee;
+      if (f.phase === "fly") {
+        f.vy += dt * 0.00035; f.x += f.vx * dt; f.y += f.vy * dt;
+        // pet chases the frisbee
+        const target = Math.max(2, Math.min(30, f.x - 24));
+        petDir = target >= petX ? 1 : -1;
+        petX += Math.sign(target - petX) * Math.min(Math.abs(target - petX), dt * 0.02);
+        if (f.y > 34) { f.y = 34; f.phase = "caught"; f.until = t + 500; }
+        else if (Math.abs(f.x - (petX + 24)) < 4 && f.y > oy + 2 && f.y < oy + 14) {
+          f.phase = "caught"; f.until = t + 500; // mid-air catch!
+        }
+      } else if (f.phase === "caught" && t >= f.until) {
+        f.phase = "return"; renderUI();
+      } else if (f.phase === "return") {
+        petDir = 16 >= petX ? 1 : -1;
+        petX += Math.sign(16 - petX) * Math.min(Math.abs(16 - petX), dt * 0.012);
+        f.x = petX + (petDir > 0 ? 29 : 3); f.y = oy + 12;
+        if (Math.abs(petX - 16) < 0.2) { frisbee = null; state = "sit"; if (auto) autoUntil = t + 2600; renderUI(); }
+      }
+      if (frisbee) { // draw the frisbee: red disc with white stripe, slight spin wobble
+        const w = 7, hh = 2 + (Math.floor(t / 90) % 2);
+        rect(Math.round(f.x - w / 2), Math.round(f.y), w, hh, "#e2543e");
+        rect(Math.round(f.x - w / 2) + 1, Math.round(f.y), w - 2, 1, "#ffffff");
+      }
     }
     requestAnimationFrame(draw);
   }
@@ -506,7 +540,22 @@ if (typeof document !== "undefined") {
   });
   // Interacting with the pet pets it. In automatic mode petting is not part
   // of the cycle: it only happens on interaction while sitting or laying.
-  stage.addEventListener("pointerdown", () => {
+  frisbeeBtn.addEventListener("click", () => { frisbeeArmed = !frisbeeArmed; renderUI(); });
+  stage.addEventListener("pointerdown", (e) => { swipeStart = { x: e.clientX, y: e.clientY }; });
+  stage.addEventListener("pointerup", (e) => {
+    if (!swipeStart) return;
+    const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+    swipeStart = null;
+    if (frisbeeArmed && dy < -30) { // swipe up: throw!
+      frisbeeArmed = false;
+      const dir = dx < -20 ? -1 : dx > 20 ? 1 : petDir;
+      frisbee = { x: petX + 16, y: 26, vx: dir * (0.02 + Math.min(0.02, Math.abs(dy) * 0.00006)),
+                  vy: -0.045 - Math.min(0.03, Math.abs(dy) * 0.00008), phase: "fly" };
+      renderUI();
+      return;
+    }
+    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return; // a swipe, not a tap
+    if (frisbeeArmed || frisbee) return;
     if (auto && state !== "sit" && state !== "lay") return;
     state = "pet";
     if (auto) autoUntil = performance.now() + 2600; // then the cycle resumes
