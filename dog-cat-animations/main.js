@@ -346,7 +346,8 @@ if (typeof document !== "undefined") {
   const status = document.getElementById("status");
   const pickCat = document.getElementById("pick-cat");
   const pickDog = document.getElementById("pick-dog");
-  const buttons = [...document.querySelectorAll(".controls button")];
+  const buttons = [...document.querySelectorAll(".controls button[data-state]")];
+  const autoBtn = document.getElementById("auto-btn");
 
   const LABELS = {
     walk:    { cat: "Walking…",               dog: "Walking…" },
@@ -360,18 +361,28 @@ if (typeof document !== "undefined") {
 
   let pet = "cat";
   let state = "walk";
+  let auto = false;
+  let autoUntil = 0;          // timestamp when the automatic mode switches animation
+  let petX = 16;              // sprite left edge on the 64-wide field
+  let petDir = 1;             // 1 = facing right, -1 = facing left
+  let lane = 0;               // small vertical offset, changes when turning around
+  let lastT = 0;
+  const AUTO_STATES = ["walk", "lay", "sit", "stretch", "jump", "eat"]; // never "pet"
   const params = new URLSearchParams(location.search);
   if (params.get("pet") === "dog") pet = "dog";
   if (LABELS[params.get("state")]) state = params.get("state");
+  if (params.get("auto") === "1") auto = true;
 
   function renderUI() {
-    status.textContent = LABELS[state][pet];
+    status.textContent = (auto ? "Automatic · " : "") + LABELS[state][pet];
+    autoBtn.classList.toggle("active", auto);
     pickCat.classList.toggle("active", pet === "cat");
     pickDog.classList.toggle("active", pet === "dog");
     for (const b of buttons) b.classList.toggle("active", b.dataset.state === state);
     const url = new URL(location.href);
     url.searchParams.set("pet", pet);
     url.searchParams.set("state", state);
+    if (auto) url.searchParams.set("auto", "1"); else url.searchParams.delete("auto");
     history.replaceState(null, "", url);
   }
 
@@ -384,12 +395,23 @@ if (typeof document !== "undefined") {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   }
-  function drawMap(map, ox, oy, palette, scale = 1) {
+  function drawMap(map, ox, oy, palette, scale = 1, flip = false) {
     for (let y = 0; y < map.length; y++)
       for (let x = 0; x < map[y].length; x++) {
         const c = map[y][x];
-        if (c !== "." && palette[c]) rect(ox + x * scale, oy + y * scale, scale, scale, palette[c]);
+        if (c !== "." && palette[c]) {
+          const dx = flip ? ox + (map[y].length - 1 - x) * scale : ox + x * scale;
+          rect(dx, oy + y * scale, scale, scale, palette[c]);
+        }
       }
+  }
+
+  function autoSwitch(t) {
+    let next = state;
+    while (next === state) next = AUTO_STATES[Math.floor(Math.random() * AUTO_STATES.length)];
+    state = next;
+    autoUntil = t + 3200 + Math.random() * 2200;
+    renderUI();
   }
 
   function drawScene(t) {
@@ -414,36 +436,44 @@ if (typeof document !== "undefined") {
   }
 
   function draw(t) {
+    const dt = Math.min(100, t - lastT || 16);
+    lastT = t;
+    if (auto && t >= autoUntil) autoSwitch(t);
+    if (state === "walk") {
+      petX += petDir * dt * 0.007;               // stroll across the field
+      if (petX > 30) { petX = 30; petDir = -1; lane = Math.floor(Math.random() * 5) - 2; }
+      if (petX < 2)  { petX = 2;  petDir = 1;  lane = Math.floor(Math.random() * 5) - 2; }
+    }
     drawScene(t);
     const palette = PALETTES[pet];
     const frame = Math.floor(t / 280) % 2;
-    let map = SPRITES.walkA, ox = 16, oy = 14;
+    let map = SPRITES.walkA, ox = Math.round(petX), oy = 14 + lane;
 
     if (state === "walk") {
       map = frame ? SPRITES.walkB : SPRITES.walkA;
-      oy = 14 - (frame ? 0 : 1);
+      oy = 14 + lane - (frame ? 0 : 1);
     } else if (state === "pet") {
       map = SPRITES.stand;
-      oy = 14 + (Math.floor(t / 300) % 2);
+      oy = 14 + lane + (Math.floor(t / 300) % 2);
     } else if (state === "lay") {
       map = SPRITES.lay;
-      oy = 14 + (Math.floor(t / 1300) % 2); // slow breathing
+      oy = 14 + lane + (Math.floor(t / 1300) % 2); // slow breathing
     } else if (state === "sit") {
       map = SPRITES.sit;
-      oy = 14;
+      oy = 14 + lane;
     } else if (state === "stretch") {
       const phase = (t % 2800) / 2800;
       map = phase > 0.18 && phase < 0.82 ? SPRITES.stretch : SPRITES.stand;
-      oy = 14;
+      oy = 14 + lane;
     } else if (state === "jump") {
       map = SPRITES.jump;
       const phase = (t % 1150) / 1150;
-      oy = 14 - Math.round(Math.sin(phase * Math.PI) * 10);
+      oy = 14 + lane - Math.round(Math.sin(phase * Math.PI) * 10);
     } else if (state === "eat") {
       map = Math.floor(t / 420) % 2 ? SPRITES.eatB : SPRITES.eatA;
-      oy = 14;
+      oy = 14 + lane;
     }
-    drawMap(map, ox, oy, palette);
+    drawMap(map, ox, oy, palette, 1, petDir < 0);
 
     if (state === "pet") {
       const hx = ox + 8 + Math.round(Math.sin(t / 260) * 5);
@@ -460,7 +490,7 @@ if (typeof document !== "undefined") {
       }
     }
     if (state === "eat") {
-      drawMap(BOWL, ox + 21, oy + 23, { B: "#8a5a2e", R: "#e2543e" }, 2);
+      drawMap(BOWL, petDir > 0 ? ox + 21 : ox - 5, oy + 23, { B: "#8a5a2e", R: "#e2543e" }, 2);
     }
     requestAnimationFrame(draw);
   }
@@ -468,9 +498,20 @@ if (typeof document !== "undefined") {
   pickCat.addEventListener("click", () => { pet = "cat"; renderUI(); });
   pickDog.addEventListener("click", () => { pet = "dog"; renderUI(); });
   for (const b of buttons)
-    b.addEventListener("click", () => { state = b.dataset.state; renderUI(); });
-  // Interacting with the pet pets it.
-  stage.addEventListener("pointerdown", () => { state = "pet"; renderUI(); });
+    b.addEventListener("click", () => { auto = false; state = b.dataset.state; renderUI(); });
+  autoBtn.addEventListener("click", () => {
+    auto = !auto;
+    if (auto) autoUntil = performance.now() + 600; // first switch comes soon
+    renderUI();
+  });
+  // Interacting with the pet pets it. In automatic mode petting is not part
+  // of the cycle: it only happens on interaction while sitting or laying.
+  stage.addEventListener("pointerdown", () => {
+    if (auto && state !== "sit" && state !== "lay") return;
+    state = "pet";
+    if (auto) autoUntil = performance.now() + 2600; // then the cycle resumes
+    renderUI();
+  });
 
   renderUI();
   requestAnimationFrame(draw);
