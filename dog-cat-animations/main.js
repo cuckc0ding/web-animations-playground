@@ -371,6 +371,7 @@ if (typeof document !== "undefined") {
   let frisbeeArmed = false;   // next swipe up throws the frisbee
   let frisbee = null;         // {x,y,vx,vy,phase:"fly"|"caught"|"return"}
   let swipeStart = null;
+  let petJump = 0, petJumpV = 0; // vertical jump offset/velocity for frisbee catches
   const AUTO_STATES = ["walk", "lay", "sit", "stretch", "jump", "eat"]; // never "pet"
   const params = new URLSearchParams(location.search);
   if (params.get("pet") === "dog") pet = "dog";
@@ -411,6 +412,18 @@ if (typeof document !== "undefined") {
           rect(dx, oy + y * scale, scale, scale, palette[c]);
         }
       }
+  }
+
+  function throwFrisbee(dx, dy) {
+    frisbeeArmed = false;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    frisbee = {
+      x: petX + 16, y: 24,
+      vx: clamp(dx * 0.00045, -0.055, 0.055) || petDir * 0.018,
+      vy: clamp(dy * 0.00055, -0.085, -0.02),
+      phase: "fly",
+    };
+    renderUI();
   }
 
   function autoSwitch(t) {
@@ -481,7 +494,7 @@ if (typeof document !== "undefined") {
       map = Math.floor(t / 420) % 2 ? SPRITES.eatB : SPRITES.eatA;
       oy = 14 + lane;
     }
-    drawMap(map, ox, oy, palette, 1, petDir < 0);
+    drawMap(map, ox, oy + Math.round(petJump), palette, 1, petDir < 0);
 
     if (effState === "pet") {
       const hx = ox + 8 + Math.round(Math.sin(t / 260) * 5);
@@ -502,25 +515,49 @@ if (typeof document !== "undefined") {
     }
     if (frisbee) {
       const f = frisbee;
+      const mouthX = () => petX + (petDir > 0 ? 27 : 5);
       if (f.phase === "fly") {
-        f.vy += dt * 0.00035; f.x += f.vx * dt; f.y += f.vy * dt;
-        // pet chases the frisbee
-        const target = Math.max(2, Math.min(30, f.x - 24));
-        petDir = target >= petX ? 1 : -1;
+        // free flight anywhere in the frame, bouncing off the edges
+        f.vy += dt * 0.00022;
+        f.x += f.vx * dt; f.y += f.vy * dt;
+        if (f.x < 3)  { f.x = 3;  f.vx = Math.abs(f.vx) * 0.8; }
+        if (f.x > 61) { f.x = 61; f.vx = -Math.abs(f.vx) * 0.8; }
+        if (f.y < 2)  { f.y = 2;  f.vy = Math.abs(f.vy) * 0.6; }
+        if (f.y >= 38) { // ground: small bounce, then settle
+          f.y = 38;
+          f.vy = Math.abs(f.vy) > 0.02 ? -Math.abs(f.vy) * 0.35 : 0;
+          f.vx *= 0.7;
+        }
+        // pet runs to where the frisbee is / will land
+        petDir = f.x >= mouthX() ? 1 : -1;
+        const target = Math.max(0, Math.min(32, f.x - (petDir > 0 ? 27 : 5)));
         petX += Math.sign(target - petX) * Math.min(Math.abs(target - petX), dt * 0.02);
-        if (f.y > 34) { f.y = 34; f.phase = "caught"; f.until = t + 500; }
-        else if (Math.abs(f.x - (petX + 24)) < 4 && f.y > oy + 2 && f.y < oy + 14) {
-          f.phase = "caught"; f.until = t + 500; // mid-air catch!
+        const dxMouth = Math.abs(f.x - mouthX());
+        const mouthY = oy + petJump + 11;
+        if (dxMouth < 5 && Math.abs(f.y - mouthY) < 6) {
+          f.phase = "caught"; f.until = t + 500; // standing-level or jump catch
+        } else if (f.y >= 37 && dxMouth < 6) {
+          f.phase = "caught"; f.until = t + 500; // picked up from the ground
+        } else if (petJump === 0 && dxMouth < 7 && f.y < oy + 4 && f.vy > -0.01) {
+          petJumpV = -0.075; // jump up to it
         }
       } else if (f.phase === "caught" && t >= f.until) {
         f.phase = "return"; renderUI();
       } else if (f.phase === "return") {
         petDir = 16 >= petX ? 1 : -1;
         petX += Math.sign(16 - petX) * Math.min(Math.abs(16 - petX), dt * 0.012);
-        f.x = petX + (petDir > 0 ? 29 : 3); f.y = oy + 12;
-        if (Math.abs(petX - 16) < 0.2) { frisbee = null; state = "sit"; if (auto) autoUntil = t + 2600; renderUI(); }
+        f.x = mouthX(); f.y = oy + petJump + 11;
+        if (Math.abs(petX - 16) < 0.2 && petJump === 0) {
+          frisbee = null; state = "sit"; if (auto) autoUntil = t + 2600; renderUI();
+        }
       }
-      if (frisbee) { // draw the frisbee: red disc with white stripe, slight spin wobble
+      // jump physics (offset applied to the sprite below via oy on next frame)
+      if (petJumpV !== 0 || petJump < 0) {
+        petJumpV += dt * 0.0003;
+        petJump += petJumpV * dt;
+        if (petJump >= 0) { petJump = 0; petJumpV = 0; }
+      }
+      if (frisbee) { // red disc with white stripe, slight spin wobble
         const w = 7, hh = 2 + (Math.floor(t / 90) % 2);
         rect(Math.round(f.x - w / 2), Math.round(f.y), w, hh, "#e2543e");
         rect(Math.round(f.x - w / 2) + 1, Math.round(f.y), w - 2, 1, "#ffffff");
@@ -551,11 +588,7 @@ if (typeof document !== "undefined") {
     const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
     if (dy < -24) {
       swipeStart = null;
-      frisbeeArmed = false;
-      const dir = dx < -20 ? -1 : dx > 20 ? 1 : petDir;
-      frisbee = { x: petX + 16, y: 26, vx: dir * (0.02 + Math.min(0.02, Math.abs(dy) * 0.00006)),
-                  vy: -0.055, phase: "fly" };
-      renderUI();
+      throwFrisbee(dx, dy);
     }
   });
   stage.addEventListener("pointerup", (e) => {
@@ -563,11 +596,7 @@ if (typeof document !== "undefined") {
     const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
     swipeStart = null;
     if (dy < -24 && !frisbee) { // swipe up: throw! (button optional)
-      frisbeeArmed = false;
-      const dir = dx < -20 ? -1 : dx > 20 ? 1 : petDir;
-      frisbee = { x: petX + 16, y: 26, vx: dir * (0.02 + Math.min(0.02, Math.abs(dy) * 0.00006)),
-                  vy: -0.045 - Math.min(0.03, Math.abs(dy) * 0.00008), phase: "fly" };
-      renderUI();
+      throwFrisbee(dx, dy);
       return;
     }
     if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return; // a swipe, not a tap
