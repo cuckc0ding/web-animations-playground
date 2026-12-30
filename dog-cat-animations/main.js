@@ -528,17 +528,19 @@ if (typeof document !== "undefined") {
           f.vy = Math.abs(f.vy) > 0.02 ? -Math.abs(f.vy) * 0.35 : 0;
           f.vx *= 0.7;
         }
-        // pet runs to where the frisbee is / will land
-        petDir = f.x >= mouthX() ? 1 : -1;
-        const target = Math.max(0, Math.min(32, f.x - (petDir > 0 ? 27 : 5)));
+        // pet runs under the frisbee; direction flips only with a deadband
+        const center = petX + 16;
+        if (f.x > center + 3) petDir = 1;
+        else if (f.x < center - 3) petDir = -1;
+        const target = Math.max(0, Math.min(32, f.x - 16));
         petX += Math.sign(target - petX) * Math.min(Math.abs(target - petX), dt * 0.02);
         const dxMouth = Math.abs(f.x - mouthX());
         const mouthY = oy + petJump + 11;
-        if (dxMouth < 5 && Math.abs(f.y - mouthY) < 6) {
+        if (dxMouth < 6 && Math.abs(f.y - mouthY) < 6) {
           f.phase = "caught"; f.until = t + 500; // standing-level or jump catch
-        } else if (f.y >= 37 && dxMouth < 6) {
+        } else if (f.y >= 37 && Math.abs(f.x - (petX + 16)) < 14) {
           f.phase = "caught"; f.until = t + 500; // picked up from the ground
-        } else if (petJump === 0 && dxMouth < 7 && f.y < oy + 4 && f.vy > -0.01) {
+        } else if (petJump === 0 && Math.abs(f.x - center) < 8 && f.y < oy + 4 && f.vy > -0.01) {
           petJumpV = -0.075; // jump up to it
         }
       } else if (f.phase === "caught" && t >= f.until) {
